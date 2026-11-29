@@ -4,6 +4,7 @@ Lancement : python mcp_server/tunisovereign_mcp.py
 Les politiques de quota sont lues dans la base (CooperativeUnit) et le seuil
 d'humidite vient de ml/constants.py : plus aucune valeur codee en dur ici.
 """
+import math
 import os
 import sys
 from pathlib import Path
@@ -27,6 +28,17 @@ from tunisovereign_core.models import AnomalyAndForecastEvent, CooperativeUnit  
 
 mcp = FastMCP("TuniSovereign-MCP-Server")
 
+MAX_ANOMALIES_LIMIT = 50
+
+
+def _check_number(name, value, low, high):
+    """Valide qu'une entree est un nombre fini compris entre low et high."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) \
+            or not math.isfinite(value):
+        raise ValueError(f"{name} must be a finite number, got {value!r}")
+    if not low <= value <= high:
+        raise ValueError(f"{name} must be between {low} and {high}, got {value}")
+
 
 @mcp.resource("tunisovereign://governorate/{governorate}/quota-policy")
 def get_governorate_quota_policy(governorate: str) -> dict:
@@ -35,7 +47,8 @@ def get_governorate_quota_policy(governorate: str) -> dict:
     governorate = unquote(governorate)
     coops = list(CooperativeUnit.objects.filter(governorate=governorate))
     if not coops:
-        raise ValueError(f"Unknown governorate: {governorate!r}")
+        known = sorted(set(CooperativeUnit.objects.values_list("governorate", flat=True)))
+        raise ValueError(f"Unknown governorate: {governorate!r}. Known: {known}")
     return {
         "governorate": governorate,
         "max_daily_quota": float(sum(c.daily_quota_limit for c in coops)),
@@ -54,6 +67,10 @@ def calculate_sovereign_quota_allocation(
 ) -> dict:
     '''Propose une allocation. La proposition peut depasser le quota du
     gouvernorat (within_quota=False) : c'est a l'agent de la corriger.'''
+    _check_number("current_metric_value", current_metric_value, 0.0, 100.0)
+    _check_number("ambient_temp_c", ambient_temp_c, -20.0, 60.0)
+    _check_number("requested_units", requested_units, 0.0, 1_000_000.0)
+
     policy = get_governorate_quota_policy(governorate)
     max_quota = policy["max_daily_quota"]
     threshold = policy["critical_threshold"]
@@ -78,8 +95,9 @@ def calculate_sovereign_quota_allocation(
 @mcp.tool()
 def get_recent_anomalies(governorate: str = "", limit: int = 5) -> dict:
     '''Dernieres anomalies detectees par le moteur ML (les plus recentes
-    d'abord), filtrables par gouvernorat.'''
-    limit = max(1, min(int(limit), 50))
+    d'abord), filtrables par gouvernorat. limit : 1 a 50.'''
+    _check_number("limit", limit, 1, float("inf"))
+    limit = min(int(limit), MAX_ANOMALIES_LIMIT)
     events = AnomalyAndForecastEvent.objects.select_related("node__coop")
     if governorate:
         events = events.filter(node__coop__governorate=governorate)
