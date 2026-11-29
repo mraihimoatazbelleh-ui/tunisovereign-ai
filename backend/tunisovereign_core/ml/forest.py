@@ -29,13 +29,21 @@ def forest_scores(model, rows):
 
 
 @lru_cache(maxsize=1)
+@lru_cache(maxsize=1)
 def reference_model():
     """Modele entraine une fois sur des mesures 'normales' synthetiques
     (graine fixe), utilise par evaluate() pour une mesure isolee.
-    A ADAPTER : moyennes et ecarts-types proches de seed_demo."""
+    Calque sur le simulateur : le debit a deux regimes normaux, pompe
+    allumee (~120 L/min, environ 30 % du temps) et pompe eteinte
+    (~8 L/min)."""
     rng = random.Random(RANDOM_SEED)
-    rows = [
-        (rng.gauss(42, 8), rng.gauss(24, 4), rng.gauss(12, 2.5))
-        for _ in range(500)
-    ]
+    rows = []
+    for _ in range(1000):
+        moisture = rng.gauss(42, 8)
+        temp = rng.gauss(28, 5)
+        if rng.random() < 0.3:
+            flow = rng.gauss(120, 10)   # pompe allumee
+        else:
+            flow = rng.gauss(8, 3)      # pompe eteinte
+        rows.append((moisture, temp, max(0.0, flow)))
     return fit_forest(rows)

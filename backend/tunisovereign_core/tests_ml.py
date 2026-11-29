@@ -87,7 +87,11 @@ class EvaluateTests(SimpleTestCase):
         allowed = {"none", "LOW", "MEDIUM", "CRITICAL"}
         for args in [(50, 24, 12), (30, 30, 8), (20, 45, 2), (10, 50, 0)]:
             self.assertIn(evaluate(*args)["severity"], allowed)
+    def test_pump_on_flow_is_not_anomaly(self):
+        self.assertFalse(evaluate(50, 25, 100)["is_anomaly"])
 
+    def test_pump_off_flow_is_not_anomaly(self):
+        self.assertFalse(evaluate(45, 25, 12)["is_anomaly"])
 
 class AnalyzeSeriesTests(SimpleTestCase):
     def test_output_format(self):
