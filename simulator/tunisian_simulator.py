@@ -11,11 +11,15 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "backend"))
+
+# Seuil partagé avec le serveur (fichier sans dépendance à Django)
+from tunisovereign_core.ml.constants import MOISTURE_THRESHOLD_PCT  # noqa: E402
 
 # Mêmes node_code que backend/.../seed_demo.py
 NODES = [
     {"node_code": "KAS-SBEITLA-PLOT-04", "governorate": "Kasserine", "base_moisture": 54.0, "base_temp": 27.0},
-    {"node_code": "SBZ-REGUEB-PLOT-01", "governorate": "Sidi_Bouzid", "base_moisture": 52.0, "base_temp": 28.5},
+    {"node_code": "SBZ-REGUEB-PLOT-01", "governorate": "Sidi Bouzid", "base_moisture": 52.0, "base_temp": 28.5},
     {"node_code": "GAF-METLAOUI-PLOT-02", "governorate": "Gafsa", "base_moisture": 49.0, "base_temp": 30.0},
 ]
 
@@ -25,10 +29,12 @@ def sign(node_code, governorate, metric_type, value, iso_ts, secret):
     return hmac.new(secret.encode("utf-8"), payload.encode("utf-8"), hashlib.sha256).hexdigest()
 
 
-def generate(hours=24, anomaly_hour=14, seed=42, secret="tunisovereign-hmac", tamper=False):
-    """Liste de dicts : un par (heure, nœud, métrique). Reproductible grâce à `seed`."""
+def generate(hours=24, anomaly_hour=14, seed=42, secret="tunisovereign-hmac", tamper=False, start=None):
+    """Liste de dicts : un par (heure, nœud, métrique). Reproductible grâce à `seed`,
+    et à `start` (début fixe) : sans lui, le début dépend de l'heure du lancement."""
     rng = random.Random(seed)
-    start = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0) - timedelta(hours=hours)
+    if start is None:
+        start = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0) - timedelta(hours=hours)
     out = []
     for h in range(hours):
         ts = start + timedelta(hours=h)
@@ -71,15 +77,17 @@ def main():
     ap.add_argument("--anomaly-hour", type=int, default=14)
     ap.add_argument("--no-anomaly", action="store_true")
     ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--start", help="début fixe ISO, ex. 2026-11-25T00:00:00+00:00 (données identiques à chaque exécution)")
     ap.add_argument("--host", default=os.getenv("GRPC_HOST", "localhost:50051"))
     ap.add_argument("--dry-run", action="store_true", help="génère sans envoyer")
     ap.add_argument("--tamper", action="store_true", help="fausse les signatures (test de rejet)")
     a = ap.parse_args()
 
     secret = os.getenv("GRPC_HMAC_SECRET", "tunisovereign-hmac")
-    packets = generate(a.hours, None if a.no_anomaly else a.anomaly_hour, a.seed, secret, a.tamper)
-    low = [p for p in packets if p["metric_type"] == "MOISTURE" and p["value"] < 35.0]
-    print(f"{len(packets)} paquets générés, {len(low)} sous le seuil critique (35 %).")
+    start = datetime.fromisoformat(a.start) if a.start else None
+    packets = generate(a.hours, None if a.no_anomaly else a.anomaly_hour, a.seed, secret, a.tamper, start)
+    low = [p for p in packets if p["metric_type"] == "MOISTURE" and p["value"] < MOISTURE_THRESHOLD_PCT]
+    print(f"{len(packets)} paquets générés, {len(low)} sous le seuil critique ({MOISTURE_THRESHOLD_PCT:g} %).")
 
     if a.dry_run:
         return
