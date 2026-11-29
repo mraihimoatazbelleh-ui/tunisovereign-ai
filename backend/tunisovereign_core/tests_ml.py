@@ -1,9 +1,15 @@
+from math import pi, sin
+
+from django.test import SimpleTestCase
+
+from tunisovereign_core.ml import constants
+from tunisovereign_core.ml.benchmark import make_dataset, prf1, run_benchmark
 from tunisovereign_core.ml.engine import analyze_series, evaluate
 from tunisovereign_core.ml.forecast import forecast_deficit_24h
-from django.test import SimpleTestCase
-from math import pi, sin
-from tunisovereign_core.ml import constants
 from tunisovereign_core.ml.zscore import detect_zscore_anomalies, rolling_zscores
+
+COMMON_KEYS = {"is_anomaly", "severity", "score", "method",
+               "forecasted_deficit_24h"}
 
 
 class ConstantsTests(SimpleTestCase):
@@ -47,9 +53,6 @@ class ZScoreTests(SimpleTestCase):
         series = self.BASE + [5, 50]
         self.assertEqual(len(detect_zscore_anomalies(series)), len(series))
 
-COMMON_KEYS = {"is_anomaly", "severity", "score", "method",
-               "forecasted_deficit_24h"}
-
 
 class ForecastTests(SimpleTestCase):
     def test_declining_moisture_gives_positive_deficit(self):
@@ -84,6 +87,7 @@ class EvaluateTests(SimpleTestCase):
         allowed = {"none", "LOW", "MEDIUM", "CRITICAL"}
         for args in [(50, 24, 12), (30, 30, 8), (20, 45, 2), (10, 50, 0)]:
             self.assertIn(evaluate(*args)["severity"], allowed)
+
 
 class AnalyzeSeriesTests(SimpleTestCase):
     def test_output_format(self):
@@ -123,3 +127,36 @@ class AnalyzeSeriesTests(SimpleTestCase):
     def test_length_mismatch_raises_value_error(self):
         with self.assertRaises(ValueError):
             analyze_series([50] * 10, [24] * 5, [12] * 10)
+
+
+class BenchmarkTests(SimpleTestCase):
+    def test_benchmark_is_reproducible(self):
+        self.assertEqual(run_benchmark(), run_benchmark())
+
+    def test_dataset_contains_labelled_anomalies(self):
+        nodes = make_dataset()
+        total = sum(sum(n["labels"]) for n in nodes)
+        self.assertGreater(total, 0)
+
+    def test_all_methods_are_reported(self):
+        self.assertEqual(set(run_benchmark()),
+                         {"zscore", "forest_raw", "forest_filtered",
+                          "combined"})
+
+    def test_metrics_are_between_0_and_1(self):
+        for r in run_benchmark().values():
+            for key in ("precision", "recall", "f1"):
+                self.assertTrue(0.0 <= r[key] <= 1.0)
+
+    def test_filtered_forest_is_precise(self):
+        self.assertGreaterEqual(
+            run_benchmark()["forest_filtered"]["precision"], 0.9)
+
+    def test_combined_recall_not_below_zscore(self):
+        r = run_benchmark()
+        self.assertGreaterEqual(r["combined"]["recall"],
+                                r["zscore"]["recall"])
+
+    def test_prf1_perfect_and_empty_cases(self):
+        self.assertEqual(prf1([True, False], [True, False])["f1"], 1.0)
+        self.assertEqual(prf1([False, False], [False, False])["f1"], 0.0)
