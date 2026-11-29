@@ -1,23 +1,48 @@
-from mcp.server.fastmcp import FastMCP
-mcp = FastMCP("TuniSovereign-MCP-Server")
+"""Serveur MCP TuniSovereign (FastMCP, transport stdio).
 
-GOVERNORATE_POLICIES = {
-    "Kasserine": {"max_daily_quota": 4200.0, "critical_threshold": 35.0, "priority_tier": "Priority-A (Interior Aquifer)"},
-    "Sidi_Bouzid": {"max_daily_quota": 4500.0, "critical_threshold": 33.0, "priority_tier": "Priority-A (Agricultural Basin)"},
-    "Gafsa": {"max_daily_quota": 3800.0, "critical_threshold": 36.0, "priority_tier": "Priority-A (Mining & Oasis Basin)"},
-    "Kairouan": {"max_daily_quota": 4400.0, "critical_threshold": 34.0, "priority_tier": "Priority-A (Central Plain)"},
-    "Tozeur": {"max_daily_quota": 4000.0, "critical_threshold": 35.0, "priority_tier": "Priority-A (Southern Oasis / Solar)"},
-    "Tunis": {"max_daily_quota": 5000.0, "critical_threshold": 30.0, "priority_tier": "Standard-Urban"},
-}
+Lancement : python mcp_server/tunisovereign_mcp.py
+Les politiques de quota sont lues dans la base (CooperativeUnit) et le seuil
+d'humidite vient de ml/constants.py : plus aucune valeur codee en dur ici.
+"""
+import os
+import sys
+from pathlib import Path
+from urllib.parse import unquote
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "backend"))
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
+# FastMCP appelle les tools synchrones dans sa boucle asyncio : sans ceci,
+# Django refuse les requetes ORM (SynchronousOnlyOperation).
+os.environ.setdefault("DJANGO_ALLOW_ASYNC_UNSAFE", "true")
+
+import django  # noqa: E402
+
+django.setup()
+
+from mcp.server.fastmcp import FastMCP  # noqa: E402
+from tunisovereign_core.ml.constants import MOISTURE_THRESHOLD_PCT  # noqa: E402
+from tunisovereign_core.models import AnomalyAndForecastEvent, CooperativeUnit  # noqa: E402
+
+mcp = FastMCP("TuniSovereign-MCP-Server")
 
 
 @mcp.resource("tunisovereign://governorate/{governorate}/quota-policy")
 def get_governorate_quota_policy(governorate: str) -> dict:
-    '''Exposes official Tunisian governorate resource quota rules and thresholds.'''
-    return GOVERNORATE_POLICIES.get(
-        governorate,
-        {"max_daily_quota": 4000.0, "critical_threshold": 35.0, "priority_tier": "Standard"},
-    )
+    '''Politique de quota d'un gouvernorat, lue depuis CooperativeUnit.
+    Le nom doit etre identique a celui de la base (ex. "Sidi Bouzid").'''
+    governorate = unquote(governorate)
+    coops = list(CooperativeUnit.objects.filter(governorate=governorate))
+    if not coops:
+        raise ValueError(f"Unknown governorate: {governorate!r}")
+    return {
+        "governorate": governorate,
+        "max_daily_quota": float(sum(c.daily_quota_limit for c in coops)),
+        "critical_threshold": MOISTURE_THRESHOLD_PCT,
+        "priority_tier": coops[0].track_domain,
+        "cooperatives": [c.name for c in coops],
+    }
 
 
 @mcp.tool()
@@ -27,23 +52,48 @@ def calculate_sovereign_quota_allocation(
     ambient_temp_c: float = 31.0,
     requested_units: float = 1200.0,
 ) -> dict:
-    '''Deterministic MCP tool calculating optimal compliant resource allocation.'''
+    '''Propose une allocation. La proposition peut depasser le quota du
+    gouvernorat (within_quota=False) : c'est a l'agent de la corriger.'''
     policy = get_governorate_quota_policy(governorate)
     max_quota = policy["max_daily_quota"]
-    critical_threshold = policy["critical_threshold"]
+    threshold = policy["critical_threshold"]
 
-    stress_factor = 1.0 + max(0.0, (critical_threshold - current_metric_value) / 100.0) + max(0.0, (ambient_temp_c - 28.0) / 100.0)
-    recommended_units = round(min(max_quota, requested_units * stress_factor), 2)
-    within_quota = recommended_units <= max_quota
+    stress_factor = (1.0
+                     + max(0.0, (threshold - current_metric_value) / 100.0)
+                     + max(0.0, (ambient_temp_c - 28.0) / 100.0))
+    recommended = round(requested_units * stress_factor, 2)
 
     return {
         "governorate": governorate,
         "priority_tier": policy["priority_tier"],
-        "recommended_units": recommended_units,
+        "requested_units": requested_units,
+        "recommended_units": recommended,
         "max_daily_quota": max_quota,
-        "within_quota": within_quota,
-        "utilization_ratio": round(recommended_units / max(1.0, max_quota), 4),
+        "within_quota": recommended <= max_quota,
+        "overage_units": round(max(0.0, recommended - max_quota), 2),
+        "utilization_ratio": round(recommended / max(1.0, max_quota), 4),
     }
+
+
+@mcp.tool()
+def get_recent_anomalies(governorate: str = "", limit: int = 5) -> dict:
+    '''Dernieres anomalies detectees par le moteur ML (les plus recentes
+    d'abord), filtrables par gouvernorat.'''
+    limit = max(1, min(int(limit), 50))
+    events = AnomalyAndForecastEvent.objects.select_related("node__coop")
+    if governorate:
+        events = events.filter(node__coop__governorate=governorate)
+    events = events.order_by("-detected_at")[:limit]
+    items = [{
+        "node_code": e.node.node_code,
+        "governorate": e.node.coop.governorate,
+        "detected_at": e.detected_at.isoformat(),
+        "anomaly_type": e.anomaly_type,
+        "severity": e.severity,
+        "isolation_forest_score": e.isolation_forest_score,
+        "forecasted_deficit_24h": e.forecasted_deficit_24h,
+    } for e in events]
+    return {"count": len(items), "anomalies": items}
 
 
 @mcp.prompt()
