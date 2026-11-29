@@ -1,6 +1,52 @@
 import hashlib
-import json
+import re
+import sys
+import unicodedata
 from dataclasses import dataclass
+from pathlib import Path
+
+# Le moteur ML vit dans backend/ : on s'assure qu'il est importable meme si
+# la skill est lancee hors de Django (ex. python agent/langgraph_agent.py).
+_BACKEND = Path(__file__).resolve().parents[2] / "backend"
+if str(_BACKEND) not in sys.path:
+    sys.path.insert(0, str(_BACKEND))
+
+from tunisovereign_core.ml.engine import evaluate  # noqa: E402
+
+# Noms de gouvernorats IDENTIQUES a ceux de la base (avec espace).
+GOVERNORATE_ALIASES = {
+    "Kasserine": ["kasserine", "kasrin", "القصرين"],
+    "Sidi Bouzid": ["sidi bouzid", "sidi bou zid", "sidibouzid", "سيدي بوزيد"],
+    "Gafsa": ["gafsa", "قفصة"],
+    "Kairouan": ["kairouan", "qayrawan", "القيروان"],
+    "Tozeur": ["tozeur", "توزر"],
+    "Sfax": ["sfax", "صفاقس"],
+    "Beja": ["beja", "باجة"],
+    "Tunis": ["tunis", "تونس"],
+}
+
+# Mots d'urgence (arabizi, francais, arabe)
+URGENT_WORDS = [
+    "atchan", "atshan", "atcha", "habtet", "habet", "nezel", "fuit", "fuite",
+    "aks", "chah", "maach", "urgent", "urgence", "sos",
+    "عطشان", "عاجل", "نجدة",
+]
+
+
+class QuotaExceededError(ValueError):
+    """Levee quand approved_units depasse max_quota (pas de preuve ZK valide)."""
+
+
+def _normalize(text: str) -> str:
+    """Minuscules, sans accents, '_' et '-' remplaces par des espaces."""
+    text = unicodedata.normalize("NFKD", text.lower())
+    text = "".join(c for c in text if not unicodedata.combining(c))
+    return re.sub(r"[_\-]+", " ", text)
+
+
+def _has_word(word: str, text: str) -> bool:
+    """Vrai si `word` apparait comme mot entier dans `text`."""
+    return re.search(r"\b" + re.escape(word) + r"\b", text) is not None
 
 
 @dataclass
@@ -9,12 +55,12 @@ class DarjaDialectParserSkill:
     skill_name: str = "DarjaDialectParserSkill"
 
     def execute(self, raw_darja_text: str, default_gov: str = "Kasserine") -> dict:
-        text_lower = raw_darja_text.lower()
-        urgent = any(w in text_lower for w in ["atchan", "habtet", "fuit", "aks", "urgent", "chah", "maach"])
+        text = _normalize(raw_darja_text)
+        urgent = any(_has_word(w, text) for w in URGENT_WORDS)
         gov = default_gov
-        for g in ["kasserine", "sidi bouzid", "gafsa", "kairouan", "tozeur", "sfax", "beja"]:
-            if g in text_lower:
-                gov = g.title().replace(" ", "_")
+        for canonical, aliases in GOVERNORATE_ALIASES.items():
+            if any(_has_word(a, text) for a in aliases):
+                gov = canonical
                 break
         return {
             "skill": self.skill_name,
@@ -28,19 +74,24 @@ class DarjaDialectParserSkill:
 
 @dataclass
 class TelemetryAnomalySkill:
-    '''Skill 2: Evaluates incoming sensor/dispensation telemetry using IsolationForest & Z-Score rules.'''
+    '''Skill 2: Evaluates incoming telemetry with the shared ML engine (IsolationForest + moisture threshold).'''
     skill_name: str = "TelemetryAnomalySkill"
 
     def execute(self, moisture_pct: float, temp_c: float, flow_l_min: float) -> dict:
-        is_anomaly = moisture_pct < 35.0 or temp_c > 35.0 or flow_l_min > 175.0
-        severity = "CRITICAL" if (moisture_pct < 30.0 or flow_l_min > 190.0) else ("MEDIUM" if is_anomaly else "LOW")
-        score = round(max(0.05, min(0.99, (45.0 - moisture_pct) / 30.0 + max(0.0, temp_c - 30.0) / 25.0)), 3)
+        result = evaluate(moisture_pct, temp_c, flow_l_min)
+        is_anomaly = result["is_anomaly"]
         return {
             "skill": self.skill_name,
             "is_anomaly": is_anomaly,
-            "severity": severity,
-            "anomaly_confidence": score,
-            "diagnosis": "Sudden moisture drop + thermal stress detected" if is_anomaly else "Normal operating envelope",
+            # Le moteur renvoie "none" sans anomalie ; la skill garde son format historique ("LOW").
+            "severity": result["severity"] if is_anomaly else "LOW",
+            "anomaly_confidence": result["score"],
+            "diagnosis": (
+                f"Anomaly detected by {result['method']}"
+                if is_anomaly else "Normal operating envelope"
+            ),
+            "method": result["method"],
+            "forecasted_deficit_24h": result["forecasted_deficit_24h"],
         }
 
 
@@ -50,7 +101,11 @@ class ZKContractSettlementSkill:
     skill_name: str = "ZKContractSettlementSkill"
 
     def execute(self, node_code: str, governorate: str, approved_units: float, max_quota: float, thread_id: str) -> dict:
-        assert approved_units <= max_quota, "Cannot generate valid ZK range commitment when approved_units > max_quota"
+        if approved_units > max_quota:
+            raise QuotaExceededError(
+                f"Cannot generate valid ZK range commitment: approved_units "
+                f"({approved_units}) > max_quota ({max_quota})"
+            )
         private_witness = f"{node_code}|{approved_units:.2f}|{max_quota:.2f}|tunisovereign-zk-salt-2026"
         commitment_hash = "0x" + hashlib.sha256(private_witness.encode("utf-8")).hexdigest()
         tx_payload = f"{commitment_hash}|{governorate}|{thread_id}"
