@@ -1,25 +1,4 @@
-try:
-    from mcp.server.fastmcp import FastMCP
-except ImportError:
-    class FastMCP:
-        '''Lightweight fallback decorator shim when running outside the Docker/MCP venv.'''
-        def __init__(self, name: str):
-            self.name = name
-        def resource(self, uri: str):
-            def decorator(fn):
-                return fn
-            return decorator
-        def tool(self):
-            def decorator(fn):
-                return fn
-            return decorator
-        def prompt(self):
-            def decorator(fn):
-                return fn
-            return decorator
-        def run(self):
-            print(f"[{self.name}] FastMCP Server initialized (install 'mcp' package for stdio/SSE transport).")
-
+from mcp.server.fastmcp import FastMCP
 mcp = FastMCP("TuniSovereign-MCP-Server")
 
 GOVERNORATE_POLICIES = {
