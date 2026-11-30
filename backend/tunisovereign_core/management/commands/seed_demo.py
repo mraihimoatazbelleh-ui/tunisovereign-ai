@@ -47,9 +47,19 @@ PLOTS = [
 class Command(BaseCommand):
     help = "Create demo users, cooperatives, plots and 24h of soil-moisture readings."
 
+    def add_arguments(self, parser):
+        parser.add_argument(
+            "--if-empty", action="store_true",
+            help="Ne rien faire si la base contient déjà des utilisateurs "
+                 "(évite d'effacer les mesures déjà reçues, par exemple par gRPC).",
+        )
+
     @transaction.atomic
     def handle(self, *args, **options):
         User = get_user_model()
+        if options["if_empty"] and User.objects.exists():
+            self.stdout.write("Base déjà initialisée : seed_demo ignoré (--if-empty).")
+            return
         rng = random.Random(SEED)
 
         users = {}
