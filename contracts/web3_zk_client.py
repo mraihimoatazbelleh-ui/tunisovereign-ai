@@ -1,10 +1,11 @@
 
 """
-Web3.py + Zero-Knowledge Salted Commitment Client
+Web3.py + HMAC-based commitment client.
 TuniSovereignLedger — Anvil live transactions and offline fallback.
 """
 
 import hashlib
+import hmac
 import os
 from pathlib import Path
 
@@ -12,21 +13,39 @@ from dotenv import load_dotenv
 from web3 import Web3
 
 
-# Charger le .env situé à la racine du projet
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 load_dotenv(dotenv_path=PROJECT_ROOT / ".env")
+
+
+def derive_commitment_salt(agent_thread_id: str) -> str:
+    """Derive a deterministic, thread-specific salt using HMAC-SHA256."""
+    secret = os.getenv("ZK_COMMITMENT_SECRET")
+
+    if not secret:
+        raise ValueError("ZK_COMMITMENT_SECRET absent du .env")
+
+    if not agent_thread_id:
+        raise ValueError("agent_thread_id ne peut pas être vide")
+
+    return hmac.new(
+        secret.encode("utf-8"),
+        agent_thread_id.encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
 
 
 def build_zk_salted_commitment(
     node_code: str,
     approved_units: float,
     max_quota: float,
-    salt: str = "tunisovereign-zk-2026",
+    agent_thread_id: str,
 ) -> str:
     if approved_units > max_quota:
         raise ValueError(
             f"Quota dépassé : {approved_units} > {max_quota}"
         )
+
+    salt = derive_commitment_salt(agent_thread_id)
 
     witness = (
         f"{node_code}|{approved_units:.2f}|{max_quota:.2f}|{salt}"
@@ -35,6 +54,29 @@ def build_zk_salted_commitment(
     return "0x" + hashlib.sha256(
         witness.encode("utf-8")
     ).hexdigest()
+
+
+def verify_zk_commitment(
+    commitment_hash: str,
+    node_code: str,
+    approved_units: float,
+    max_quota: float,
+    agent_thread_id: str,
+) -> bool:
+    """Verify a commitment by recomputing its expected hash."""
+    try:
+        expected_hash = build_zk_salted_commitment(
+            node_code,
+            approved_units,
+            max_quota,
+            agent_thread_id,
+        )
+        return hmac.compare_digest(
+            commitment_hash.lower(),
+            expected_hash.lower(),
+        )
+    except (ValueError, TypeError, AttributeError):
+        return False
 
 
 def anchor_commitment_on_anvil(
@@ -54,6 +96,7 @@ def anchor_commitment_on_anvil(
         node_code,
         approved_units,
         max_quota,
+        agent_thread_id,
     )
 
     w3 = Web3(Web3.HTTPProvider(rpc_url))
@@ -95,7 +138,6 @@ def anchor_commitment_on_anvil(
 
     contract_address = Web3.to_checksum_address(contract_address)
 
-    # Vérifier que le contrat existe réellement
     contract_code = w3.eth.get_code(contract_address)
 
     if not contract_code:
@@ -103,8 +145,6 @@ def anchor_commitment_on_anvil(
             f"Aucun contrat déployé à l'adresse {contract_address}"
         )
 
-    # Le contrat Solidity attend des uint256 :
-    # on exige donc des unités entières.
     if not float(approved_units).is_integer():
         raise ValueError("approved_units doit être un nombre entier")
 
@@ -116,7 +156,6 @@ def anchor_commitment_on_anvil(
 
     account = w3.eth.account.from_key(private_key)
 
-    # Charger l'ABI depuis le fichier Solidity compilé
     from solcx import compile_source, set_solc_version
 
     set_solc_version("0.8.20")
@@ -137,7 +176,6 @@ def anchor_commitment_on_anvil(
         abi=contract_data["abi"],
     )
 
-    # Préparer l'appel réel au smart contract
     function_call = contract.functions.anchorZKSettlement(
         Web3.to_bytes(hexstr=commitment_hash),
         governorate,
@@ -154,14 +192,12 @@ def anchor_commitment_on_anvil(
         "gasPrice": w3.eth.gas_price,
     })
 
-    # Signer et envoyer la transaction
     signed_tx = account.sign_transaction(transaction)
 
     tx_hash = w3.eth.send_raw_transaction(
         signed_tx.raw_transaction
     )
 
-    # Attendre la confirmation
     receipt = w3.eth.wait_for_transaction_receipt(tx_hash)
 
     if receipt.status != 1:
