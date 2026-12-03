@@ -29,3 +29,5 @@ broadcast/
 .idea/
 *.swp
 docker-compose.override.yml
+
+.venv312/
