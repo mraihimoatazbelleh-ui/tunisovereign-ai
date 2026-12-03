@@ -25,7 +25,10 @@ sys.path.insert(0, str(PROJECT_ROOT))
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "dev-only-change-me")
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = os.environ.get("DEBUG", "True") == "True"
-
+# Secret HMAC des engagements ZK : valeur de developpement si .env n'en definit pas
+# (l'agent regle via contracts/web3_zk_client.py, qui exige ce secret).
+if DEBUG:
+    os.environ.setdefault("ZK_COMMITMENT_SECRET", "dev-only-zk-commitment-secret")
 ALLOWED_HOSTS = []
 
 
