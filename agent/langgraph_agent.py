@@ -219,13 +219,45 @@ def build_graph(checkpointer=None):
 GRAPH = build_graph()
 
 
-def run_sovereign_agent_loop(initial_state: SovereignAgentState) -> SovereignAgentState:
-    """Meme signature qu'avant. Renvoie l'etat final du graphe."""
+def run_sovereign_agent_loop(initial_state: SovereignAgentState,
+                            trigger_source: str = "DARJA_REQUEST",
+                            persist: bool = True) -> SovereignAgentState:
+    """Meme signature qu'avant (deux options en plus). Renvoie l'etat final du graphe.
+
+    persist=True : journal AgentLoopExecution + recu, et point de reprise PostgreSQL
+    (une reprise par thread_id, voir resume_thread).
+    """
     state = dict(initial_state)
     state["skills_trace"] = []
     state["status"] = "OK"
     state["correction_iterations"] = 0
-    return GRAPH.invoke(state)
+    if not persist:
+        return GRAPH.invoke(state)
+
+    from agent import persistence  # import tardif : necessite Django pret
+
+    execution = persistence.open_execution(state, trigger_source)
+    with persistence.checkpointer() as saver:
+        graph = build_graph(saver) if saver is not None else GRAPH
+        final = graph.invoke(
+            state, config={"configurable": {"thread_id": state["thread_id"]}}
+        )
+    persistence.close_execution(execution, final)
+    return final
+
+
+def resume_thread(thread_id: str):
+    """Relit l'etat enregistre d'un thread (par exemple apres un redemarrage).
+    Renvoie None si le thread est inconnu ou si le point de reprise est indisponible."""
+    from agent import persistence
+
+    with persistence.checkpointer() as saver:
+        if saver is None:
+            return None
+        snapshot = build_graph(saver).get_state(
+            {"configurable": {"thread_id": thread_id}}
+        )
+    return dict(snapshot.values) or None
 
 
 if __name__ == "__main__":
