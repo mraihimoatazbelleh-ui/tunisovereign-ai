@@ -125,3 +125,115 @@ class MlIntegrationTests(TestCase):
         self.assertEqual(AnomalyAndForecastEvent.objects.get().anomaly_type, "threshold")
         # Les mesures restent enregistrées malgré la panne du moteur.
         self.assertEqual(TelemetryReading.objects.count(), 1)
+
+
+    def test_medium_anomaly_triggers_agent(self):
+        result = {
+            "is_anomaly": True,
+            "severity": "MEDIUM",
+            "method": "test",
+            "score": 0.9,
+            "forecasted_deficit_24h": 1.0,
+        }
+        with patch("grpc_service.servicer.analyze_series", return_value=result):
+            with patch("grpc_service.servicer.run_agent_for_node") as agent:
+                ack = self.stream([50.0])
+
+        self.assertTrue(ack.anomaly_triggered)
+        agent.assert_called_once()
+        self.assertEqual(agent.call_args.args[1], "ANOMALY_ALERT")
+        self.assertTrue(agent.call_args.args[2].startswith("grpc-auto-"))
+
+    def test_critical_anomaly_triggers_agent(self):
+        result = {
+            "is_anomaly": True,
+            "severity": "CRITICAL",
+            "method": "test",
+            "score": 0.95,
+            "forecasted_deficit_24h": 2.0,
+        }
+        with patch("grpc_service.servicer.analyze_series", return_value=result):
+            with patch("grpc_service.servicer.run_agent_for_node") as agent:
+                ack = self.stream([50.0])
+
+        self.assertTrue(ack.anomaly_triggered)
+        agent.assert_called_once()
+        self.assertEqual(agent.call_args.args[1], "ANOMALY_ALERT")
+
+    def test_low_anomaly_does_not_trigger_agent(self):
+        result = {
+            "is_anomaly": True,
+            "severity": "LOW",
+            "method": "test",
+            "score": 0.5,
+            "forecasted_deficit_24h": 0.2,
+        }
+        with patch("grpc_service.servicer.analyze_series", return_value=result):
+            with patch("grpc_service.servicer.run_agent_for_node") as agent:
+                ack = self.stream([50.0])
+
+        self.assertTrue(ack.anomaly_triggered)
+        agent.assert_not_called()
+        self.assertEqual(
+            AnomalyAndForecastEvent.objects.get().severity,
+            "LOW",
+        )
+
+    def test_agent_failure_does_not_block_ingestion(self):
+        result = {
+            "is_anomaly": True,
+            "severity": "MEDIUM",
+            "method": "test",
+            "score": 0.9,
+            "forecasted_deficit_24h": 1.0,
+        }
+        with patch("grpc_service.servicer.analyze_series", return_value=result):
+            with patch(
+                "agent.langgraph_agent.run_sovereign_agent_loop",
+                side_effect=RuntimeError("agent down"),
+            ):
+                with self.assertLogs("grpc_service.servicer", level="ERROR"):
+                    ack = self.stream([50.0])
+
+        self.assertEqual((ack.accepted_count, ack.rejected_count), (1, 0))
+        self.assertEqual(TelemetryReading.objects.count(), 1)
+        self.assertEqual(AnomalyAndForecastEvent.objects.count(), 1)
+
+    def test_trigger_urgent_audit_returns_agent_status_and_tx_hash(self):
+        with patch(
+            "grpc_service.servicer.run_agent_for_node",
+            return_value={
+                "status": "COMPLETED",
+                "zk_receipt": {"tx_hash": "0xabc123"},
+            },
+        ) as agent:
+            response = self.servicer.TriggerUrgentAudit(
+                pb.AuditRequest(
+                    node_code=self.node.node_code,
+                    reason="Manual test",
+                ),
+                None,
+            )
+
+        self.assertEqual(response.status, "COMPLETED")
+        self.assertEqual(response.tx_hash, "0xabc123")
+        agent.assert_called_once()
+        self.assertEqual(agent.call_args.args[1], "MANUAL")
+        self.assertTrue(agent.call_args.args[2].startswith("grpc-audit-"))
+
+    def test_trigger_urgent_audit_returns_failed_when_agent_fails(self):
+        with patch(
+            "grpc_service.servicer.run_agent_for_node",
+            return_value=None,
+        ) as agent:
+            response = self.servicer.TriggerUrgentAudit(
+                pb.AuditRequest(
+                    node_code=self.node.node_code,
+                    reason="Failure test",
+                ),
+                None,
+            )
+
+        self.assertEqual(response.status, "FAILED")
+        self.assertEqual(response.tx_hash, "")
+        agent.assert_called_once()
