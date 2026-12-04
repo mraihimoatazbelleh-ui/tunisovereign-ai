@@ -25,3 +25,5 @@ requests>=2.32.3
 django-filter
 python-dotenv>=1.0
 psycopg2-binary>=2.9
+langgraph-checkpoint-postgres>=3.0
+psycopg[binary]>=3.2
