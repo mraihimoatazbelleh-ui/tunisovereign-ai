@@ -176,8 +176,45 @@ def anchor_commitment_on_anvil(
         abi=contract_data["abi"],
     )
 
+    # IDEMPOTENT BLOCKCHAIN SETTLEMENT
+    # Reutilise le reglement existant si ce thread a deja ete ancre.
+    commitment_bytes = Web3.to_bytes(hexstr=commitment_hash)
+    existing_settlement = contract.functions.settlements(
+        commitment_bytes
+    ).call()
+
+    if existing_settlement[5] != 0:
+        existing_events = contract.events.SettlementAnchored().get_logs(
+            from_block=0,
+            argument_filters={"zkCommitmentHash": commitment_bytes},
+        )
+
+        if not existing_events:
+            raise RuntimeError(
+                "Engagement deja present, mais evenement blockchain introuvable."
+            )
+
+        existing_event = existing_events[-1]
+
+        return {
+            "zk_commitment_hash": commitment_hash,
+            "tx_hash": existing_event["transactionHash"].hex(),
+            "block_number": existing_event["blockNumber"],
+            "network": f"Foundry-Anvil-Live (ChainID {w3.eth.chain_id})",
+            "simulated": False,
+            "status": 1,
+            "contract_address": contract_address,
+            "idempotent_reuse": True,
+            "public_inputs": {
+                "governorate": governorate,
+                "approved_units": approved,
+                "max_quota": quota,
+                "range_proof_valid": approved <= quota,
+            },
+        }
+
     function_call = contract.functions.anchorZKSettlement(
-        Web3.to_bytes(hexstr=commitment_hash),
+        commitment_bytes,
         governorate,
         agent_thread_id,
         approved,

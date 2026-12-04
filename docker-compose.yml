@@ -26,6 +26,24 @@ services:
     entrypoint: ["anvil", "--host", "0.0.0.0", "--port", "8545", "--block-time", "2"]
     ports:
       - "8545:8545"
+    healthcheck:
+      test: ["CMD", "cast", "chain-id", "--rpc-url", "http://127.0.0.1:8545"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+  deploy-contract:
+    build: .
+    command: ["python", "contracts/deploy_contract.py", "--address-file", "/shared/contract.env"]
+    env_file:
+      - .env
+    environment:
+      WEB3_RPC_URL: http://anvil-blockchain:8545
+    volumes:
+      - contract-artifacts:/shared
+    depends_on:
+      anvil-blockchain:
+        condition: service_healthy
 
   migrate:
     build: .
@@ -44,7 +62,7 @@ services:
 
   grpc:
     build: .
-    command: python grpc_service/server.py
+    command: ["sh", "-c", "set -a && . /shared/contract.env && set +a && exec python grpc_service/server.py"]
     env_file:
       - .env
     environment:
@@ -54,11 +72,16 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       POSTGRES_DB: ${POSTGRES_DB:-tunisovereign_db}
       GRPC_PORT: "50051"
+      WEB3_RPC_URL: http://anvil-blockchain:8545
       PYTHONUNBUFFERED: "1"
+    volumes:
+      - contract-artifacts:/shared:ro
     ports:
       - "50051:50051"
     depends_on:
       migrate:
+        condition: service_completed_successfully
+      deploy-contract:
         condition: service_completed_successfully
 
   simulator:
@@ -91,3 +114,6 @@ services:
       - "5678:5678"
     volumes:
       - ./workflows:/home/node/.n8n/workflows
+
+volumes:
+  contract-artifacts:
