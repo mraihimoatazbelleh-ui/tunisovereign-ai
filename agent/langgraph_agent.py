@@ -1,14 +1,35 @@
+"""Agent TuniSovereign : vrai graphe LangGraph (StateGraph).
+
+    intake_darja -> anomaly_check -> allocate_quota --(pas de politique)--> explain
+                                        |
+                                        v
+                                validate_policy <---- correct_quota
+                                        |                  ^
+                                        +--(quota depasse, < 3 essais)
+                                        |
+                                        v (quota respecte, ou 3 essais atteints)
+                                        settle -> explain -> fin
+
+Signature et cles de sortie identiques a l'ancienne fonction sequentielle,
+plus `status` (OK, CORRECTED, NO_POLICY) et `correction_iterations`.
+"""
+import math
 import os
 import sys
-from typing import TypedDict, List
+from typing import List, TypedDict
+
+from langgraph.graph import END, START, StateGraph
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from agent.skills.tunisovereign_skills import (
+from agent.skills.tunisovereign_skills import (  # noqa: E402
     DarjaDialectParserSkill,
     TelemetryAnomalySkill,
-    ZKContractSettlementSkill,
 )
-from mcp_server.tunisovereign_mcp import calculate_sovereign_quota_allocation
+from contracts.web3_zk_client import anchor_commitment_on_anvil  # noqa: E402
+from mcp_server.tunisovereign_mcp import calculate_sovereign_quota_allocation  # noqa: E402
+
+MAX_CORRECTIONS = 3
+MCP_TRACE = "FastMCP::calculate_sovereign_quota_allocation"
 
 
 class SovereignAgentState(TypedDict):
@@ -24,66 +45,187 @@ class SovereignAgentState(TypedDict):
     zk_receipt: dict
     skills_trace: List[str]
     final_explanation: str
+    status: str                  # OK, CORRECTED ou NO_POLICY
+    correction_iterations: int   # nombre de corrections du quota (0 a 3)
+
+
+# ---------------------------------------------------------------- noeuds
+
+def intake_darja(state: SovereignAgentState) -> dict:
+    skill = DarjaDialectParserSkill()
+    return {
+        "parsed_intent": skill.execute(state["darja_input"]),
+        "skills_trace": state["skills_trace"] + [skill.skill_name],
+    }
+
+
+def anomaly_check(state: SovereignAgentState) -> dict:
+    skill = TelemetryAnomalySkill()
+    return {
+        "anomaly_report": skill.execute(
+            state["moisture_pct"], state["temp_c"], state["flow_l_min"]
+        ),
+        "skills_trace": state["skills_trace"] + [skill.skill_name],
+    }
+
+
+def allocate_quota(state: SovereignAgentState) -> dict:
+    intent = state["parsed_intent"]
+    try:
+        allocation = calculate_sovereign_quota_allocation(
+            governorate=intent["governorate"],
+            current_metric_value=state["moisture_pct"],
+            ambient_temp_c=state["temp_c"],
+            requested_units=intent["requested_units"],
+        )
+    except ValueError as exc:
+        # Seul "gouvernorat sans politique" est gere ici ; une entree invalide
+        # (humidite hors 0-100, etc.) reste une vraie erreur.
+        if not str(exc).startswith("Unknown governorate"):
+            raise
+        return {
+            "status": "NO_POLICY",
+            "mcp_allocation": {"governorate": intent["governorate"], "error": str(exc)},
+            "skills_trace": state["skills_trace"] + [MCP_TRACE + " (no policy)"],
+        }
+    return {
+        "mcp_allocation": allocation,
+        "skills_trace": state["skills_trace"] + [MCP_TRACE],
+    }
+
+
+def validate_policy(state: SovereignAgentState) -> dict:
+    """Porte de politique. Elle ne change rien : c'est route_after_validation
+    qui decide (regler, corriger, ou regler en plafonnant au quota)."""
+    return {}
+
+
+def correct_quota(state: SovereignAgentState) -> dict:
+    """Ramene la proposition au quota : on reduit la demande dans la meme
+    proportion, arrondie vers le bas, puis on rappelle le tool MCP."""
+    allocation = state["mcp_allocation"]
+    attempt = state["correction_iterations"] + 1
+    quota = allocation["max_daily_quota"]
+    previous = allocation["recommended_units"]
+    reduced_request = math.floor(
+        allocation["requested_units"] * (quota / previous) * 100
+    ) / 100
+    revised = calculate_sovereign_quota_allocation(
+        governorate=state["parsed_intent"]["governorate"],
+        current_metric_value=state["moisture_pct"],
+        ambient_temp_c=state["temp_c"],
+        requested_units=reduced_request,
+    )
+    note = (f"PolicyCorrection#{attempt}: {previous} -> "
+            f"{revised['recommended_units']} (quota {quota})")
+    return {
+        "mcp_allocation": revised,
+        "correction_iterations": attempt,
+        "skills_trace": state["skills_trace"] + [note],
+    }
+
+
+def settle(state: SovereignAgentState) -> dict:
+    allocation = state["mcp_allocation"]
+    quota = math.floor(allocation["max_daily_quota"])
+    # Unites entieres (le contrat n'accepte que des entiers), jamais au-dessus du quota.
+    approved = min(math.floor(allocation["recommended_units"]), quota)
+    trace = list(state["skills_trace"])
+    if allocation["recommended_units"] > quota:
+        trace.append(f"PolicyClamp: {allocation['recommended_units']} -> {approved}")
+    receipt = anchor_commitment_on_anvil(
+        node_code=state["node_code"],
+        governorate=state["parsed_intent"]["governorate"],
+        agent_thread_id=state["thread_id"],
+        approved_units=float(approved),
+        max_quota=float(quota),
+    )
+    trace.append("ZKClient::anchor_commitment_on_anvil")
+    return {
+        "zk_receipt": receipt,
+        "skills_trace": trace,
+        "status": "CORRECTED" if state["correction_iterations"] > 0 else "OK",
+    }
+
+
+def explain(state: SovereignAgentState) -> dict:
+    gov = state["parsed_intent"]["governorate"]
+    anomaly = state["anomaly_report"]
+    head = (
+        f"Parsed Darja request for {gov} (Node {state['node_code']}). "
+        f"Anomaly status: {anomaly['severity']} "
+        f"(confidence={anomaly['anomaly_confidence']}). "
+    )
+    if state["status"] == "NO_POLICY":
+        text = head + (f"No quota policy exists for {gov}: no allocation was "
+                        f"computed and nothing was settled.")
+    else:
+        allocation = state["mcp_allocation"]
+        receipt = state["zk_receipt"]
+        text = head + (
+            f"MCP recommended {allocation['recommended_units']} units "
+            f"(within quota: {allocation['within_quota']}, "
+            f"max quota: {allocation['max_daily_quota']}). "
+        )
+        if state["correction_iterations"]:
+            text += (f"Proposal corrected to the quota in "
+                    f"{state['correction_iterations']} step(s). ")
+        text += (
+            f"Anchored ZK Commitment {receipt['zk_commitment_hash'][:18]}... "
+            f"in Tx {receipt['tx_hash'][:18]}..."
+        )
+        if receipt.get("simulated"):
+            text += " [simulated: blockchain offline]"
+    return {"final_explanation": text}
+
+
+# ---------------------------------------------------------------- routage
+
+def route_after_allocation(state: SovereignAgentState) -> str:
+    return "explain" if state["status"] == "NO_POLICY" else "validate_policy"
+
+
+def route_after_validation(state: SovereignAgentState) -> str:
+    if state["mcp_allocation"]["within_quota"]:
+        return "settle"
+    if state["correction_iterations"] < MAX_CORRECTIONS:
+        return "correct_quota"
+    return "settle"  # plafond de 3 corrections atteint : settle plafonne au quota
+
+
+def build_graph(checkpointer=None):
+    graph = StateGraph(SovereignAgentState)
+    graph.add_node("intake_darja", intake_darja)
+    graph.add_node("anomaly_check", anomaly_check)
+    graph.add_node("allocate_quota", allocate_quota)
+    graph.add_node("validate_policy", validate_policy)
+    graph.add_node("correct_quota", correct_quota)
+    graph.add_node("settle", settle)
+    graph.add_node("explain", explain)
+
+    graph.add_edge(START, "intake_darja")
+    graph.add_edge("intake_darja", "anomaly_check")
+    graph.add_edge("anomaly_check", "allocate_quota")
+    graph.add_conditional_edges("allocate_quota", route_after_allocation,
+                                {"explain": "explain", "validate_policy": "validate_policy"})
+    graph.add_conditional_edges("validate_policy", route_after_validation,
+                                {"settle": "settle", "correct_quota": "correct_quota"})
+    graph.add_edge("correct_quota", "validate_policy")
+    graph.add_edge("settle", "explain")
+    graph.add_edge("explain", END)
+    return graph.compile(checkpointer=checkpointer)
+
+
+GRAPH = build_graph()
 
 
 def run_sovereign_agent_loop(initial_state: SovereignAgentState) -> SovereignAgentState:
-    '''
-    Executes the 5-node Stateful Agent Loop (Intake -> Anomaly Skill -> FastMCP Tool
-    -> Policy Self-Correction Gate -> ZK & Smart Contract Settlement Skill).
-    '''
+    """Meme signature qu'avant. Renvoie l'etat final du graphe."""
     state = dict(initial_state)
     state["skills_trace"] = []
-
-    # Node 1: Darja Voice/SMS Intent Skill
-    s1 = DarjaDialectParserSkill()
-    state["parsed_intent"] = s1.execute(state["darja_input"])
-    state["skills_trace"].append(s1.skill_name)
-
-    # Node 2: ML Telemetry Anomaly Verification Skill
-    s2 = TelemetryAnomalySkill()
-    state["anomaly_report"] = s2.execute(
-        state["moisture_pct"], state["temp_c"], state["flow_l_min"]
-    )
-    state["skills_trace"].append(s2.skill_name)
-
-    # Node 3: Invoke Custom Python FastMCP Tool
-    gov = state["parsed_intent"]["governorate"]
-    req_units = state["parsed_intent"]["requested_units"]
-    mcp_res = calculate_sovereign_quota_allocation(
-    governorate=gov,
-    current_metric_value=state["moisture_pct"],
-    ambient_temp_c=state["temp_c"],
-    requested_units=req_units,
-    )
-    state["mcp_allocation"] = mcp_res
-    state["skills_trace"].append("FastMCP::calculate_sovereign_quota_allocation")
-
-    # Node 4 & 5: Policy Gate + ZK Commitment & Smart Contract Settlement Skill
-    s3 = ZKContractSettlementSkill()
-    state["zk_receipt"] = s3.execute(
-        node_code=state["node_code"],
-        governorate=gov,
-        approved_units=(
-            mcp_res["recommended_units"]
-            if mcp_res["within_quota"]
-            else 0.0),
-        max_quota=mcp_res["max_daily_quota"],
-        thread_id=state["thread_id"],
-    )
-    state["skills_trace"].append(s3.skill_name)
-
-    state["final_explanation"] = (
-        f"Parsed Darja request for {gov} (Node {state['node_code']}). "
-        f"Anomaly status: {state['anomaly_report']['severity']} "
-        f"(confidence={state['anomaly_report']['anomaly_confidence']}). "
-        f"MCP recommended {mcp_res['recommended_units']} units "
-        f"(within quota: {mcp_res['within_quota']}, "
-        f"max quota: {mcp_res['max_daily_quota']}). "
-        f"Anchored ZK Commitment "
-        f"{state['zk_receipt']['zk_commitment_hash'][:18]}... "
-        f"in Tx {state['zk_receipt']['tx_hash'][:18]}..."
-    )
-    return state
+    state["status"] = "OK"
+    state["correction_iterations"] = 0
+    return GRAPH.invoke(state)
 
 
 if __name__ == "__main__":
@@ -100,6 +242,9 @@ if __name__ == "__main__":
         "zk_receipt": {},
         "skills_trace": [],
         "final_explanation": "",
+        "status": "OK",
+        "correction_iterations": 0,
     }
     out = run_sovereign_agent_loop(sample_state)
     print(out["final_explanation"])
+    print("status:", out["status"], "| trace:", out["skills_trace"])
