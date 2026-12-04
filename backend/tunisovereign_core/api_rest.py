@@ -5,11 +5,15 @@ Exposes:
 - GET/POST /api/v1/cooperatives/, /api/v1/telemetry/, /api/v1/anomalies/, /api/v1/zk-receipts/
 - POST /api/v1/darja-intent/ (Ingests Tunisian Darja voice transcript or text and triggers LangGraph loop)
 """
-from rest_framework import serializers, viewsets, permissions, status, generics
+import uuid
+import logging
+from rest_framework import mixins, serializers, viewsets, permissions, status, generics
 from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.response import Response
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from rest_framework_simplejwt.views import TokenObtainPairView
+
+logger = logging.getLogger(__name__)
 
 from .models import (
     StakeholderUser,
@@ -183,6 +187,108 @@ class OnChainZKReceiptViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [IsCoopMember]
     filterset_fields = ["network_name", "is_verified_on_chain"]
 
+
+
+class AgentRunCreateSerializer(serializers.Serializer):
+    node_code = serializers.CharField(max_length=32)
+    darja_input = serializers.CharField()
+    moisture_pct = serializers.FloatField(required=False, default=28.4)
+    temp_c = serializers.FloatField(required=False, default=37.2)
+    flow_l_min = serializers.FloatField(required=False, default=182.0)
+
+    def validate_moisture_pct(self, value):
+        if not 0 <= value <= 100:
+            raise serializers.ValidationError(
+                "L'humidité doit être comprise entre 0 et 100."
+            )
+        return value
+
+
+class AgentLoopExecutionViewSet(
+    mixins.RetrieveModelMixin,
+    viewsets.GenericViewSet
+):
+    queryset = AgentLoopExecution.objects.select_related(
+        "node", "zk_receipt"
+    ).order_by("-created_at")
+    serializer_class = AgentLoopExecutionSerializer
+    permission_classes = [IsRegionalAuditor]
+
+    def create(self, request, *args, **kwargs):
+        input_serializer = AgentRunCreateSerializer(data=request.data)
+        input_serializer.is_valid(raise_exception=True)
+        data = input_serializer.validated_data
+
+        node = ResourceNodePlot.objects.filter(
+            node_code=data["node_code"]
+        ).first()
+
+        if node is None:
+            return Response(
+                {"detail": "Resource node not found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        thread_id = str(uuid.uuid4())
+
+        state = {
+            "thread_id": thread_id,
+            "node_code": data["node_code"],
+            "darja_input": data["darja_input"],
+            "moisture_pct": data["moisture_pct"],
+            "temp_c": data["temp_c"],
+            "flow_l_min": data["flow_l_min"],
+        }
+
+        try:
+            from agent.langgraph_agent import run_sovereign_agent_loop
+
+            result = run_sovereign_agent_loop(
+                state,
+                trigger_source="MANUAL",
+                persist=True,
+            )
+
+            execution = AgentLoopExecution.objects.filter(
+                thread_id=thread_id
+            ).order_by("-id").first()
+
+            if execution is None:
+                return Response(
+                    {"detail": "Agent execution was not persisted."},
+                    status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                )
+
+            response_data = dict(
+                AgentLoopExecutionSerializer(execution).data
+            )
+            receipt = OnChainZKReceipt.objects.filter(
+                agent_execution=execution
+            ).first()
+
+            response_data["agent_status"] = result.get("status", "UNKNOWN")
+            response_data["final_explanation"] = result.get(
+                "final_explanation", ""
+            )
+            response_data["tx_hash"] = receipt.tx_hash if receipt else None
+
+            return Response(
+                response_data,
+                status=status.HTTP_201_CREATED,
+            )
+
+        except ImportError:
+            logger.exception("Unable to import the sovereign agent.")
+            return Response(
+                {"detail": "Agent service is unavailable."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        except Exception:
+            logger.exception("Agent execution failed.")
+            return Response(
+                {"detail": "Agent execution failed."},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
 
 
 @api_view(["POST"])

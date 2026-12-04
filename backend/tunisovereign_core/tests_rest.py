@@ -125,3 +125,179 @@ class RestApiTests(APITestCase):
                 format="json",
             )
         self.assertEqual(r.status_code, 503)
+
+# --- Agent runs API ---------------------------------------------------------
+class AgentRunApiTests(APITestCase):
+    def setUp(self):
+        from .models import AgentLoopExecution
+
+        self.AgentLoopExecution = AgentLoopExecution
+
+        self.member = StakeholderUser.objects.create_user(
+            username="agent_member", password="x", role="COOP_MEMBER"
+        )
+        self.auditor = StakeholderUser.objects.create_user(
+            username="agent_auditor", password="x", role="REGIONAL_AUDITOR"
+        )
+        self.admin = StakeholderUser.objects.create_user(
+            username="agent_admin", password="x", role="NATIONAL_ADMIN"
+        )
+        self.agent_service = StakeholderUser.objects.create_user(
+            username="agent_service", password="x", role="AGENT_SERVICE"
+        )
+
+        self.coop = CooperativeUnit.objects.create(
+            name="Agent Test Coop",
+            governorate="Kasserine",
+            daily_quota_limit=4000,
+        )
+        self.node = ResourceNodePlot.objects.create(
+            coop=self.coop,
+            owner=self.member,
+            node_code="AGENT-TST-01",
+            crop_or_sector_type="olive",
+        )
+
+        self.payload = {
+            "node_code": "AGENT-TST-01",
+            "darja_input": "nheb nsqi el zitoun",
+            "moisture_pct": 28.4,
+            "temp_c": 37.2,
+            "flow_l_min": 182.0,
+        }
+
+    def fake_agent_run(self, state, trigger_source="DARJA_REQUEST", persist=True):
+        execution = self.AgentLoopExecution.objects.create(
+            thread_id=state["thread_id"],
+            node=self.node,
+            trigger_source=trigger_source,
+            darja_transcript=state["darja_input"],
+            final_recommendation="Test recommendation",
+            confidence_score=0.95,
+        )
+        return {
+            "status": "OK",
+            "final_explanation": "Test explanation",
+        }
+
+    def test_auditor_can_create_agent_run(self):
+        from unittest.mock import patch
+
+        self.client.force_authenticate(self.auditor)
+
+        with patch(
+            "agent.langgraph_agent.run_sovereign_agent_loop",
+            side_effect=self.fake_agent_run,
+        ):
+            response = self.client.post(
+                "/api/v1/agent-runs/",
+                self.payload,
+                format="json",
+            )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.data["agent_status"], "OK")
+        self.assertEqual(
+            response.data["final_explanation"],
+            "Test explanation",
+        )
+        self.assertTrue(
+            self.AgentLoopExecution.objects.filter(
+                node=self.node,
+                trigger_source="MANUAL",
+            ).exists()
+        )
+
+    def test_member_cannot_create_agent_run(self):
+        self.client.force_authenticate(self.member)
+        response = self.client.post(
+            "/api/v1/agent-runs/",
+            self.payload,
+            format="json",
+        )
+        self.assertEqual(response.status_code, 403)
+
+    def test_agent_service_can_create_agent_run(self):
+        from unittest.mock import patch
+
+        self.client.force_authenticate(self.agent_service)
+
+        with patch(
+            "agent.langgraph_agent.run_sovereign_agent_loop",
+            side_effect=self.fake_agent_run,
+        ):
+            response = self.client.post(
+                "/api/v1/agent-runs/",
+                self.payload,
+                format="json",
+            )
+
+        self.assertEqual(response.status_code, 201)
+
+    def test_unknown_node_returns_404(self):
+        self.client.force_authenticate(self.auditor)
+        payload = dict(self.payload)
+        payload["node_code"] = "UNKNOWN-NODE"
+
+        response = self.client.post(
+            "/api/v1/agent-runs/",
+            payload,
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_invalid_moisture_returns_400(self):
+        self.client.force_authenticate(self.auditor)
+        payload = dict(self.payload)
+        payload["moisture_pct"] = 150
+
+        response = self.client.post(
+            "/api/v1/agent-runs/",
+            payload,
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+
+    def test_auditor_can_retrieve_agent_run(self):
+        execution = self.AgentLoopExecution.objects.create(
+            thread_id="retrieve-test-001",
+            node=self.node,
+            trigger_source="MANUAL",
+            darja_transcript="Test transcript",
+        )
+
+        self.client.force_authenticate(self.auditor)
+        response = self.client.get(
+            f"/api/v1/agent-runs/{execution.id}/"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.data["thread_id"],
+            "retrieve-test-001",
+        )
+
+    def test_member_cannot_retrieve_agent_run(self):
+        execution = self.AgentLoopExecution.objects.create(
+            thread_id="forbidden-test-001",
+            node=self.node,
+            trigger_source="MANUAL",
+            darja_transcript="Test transcript",
+        )
+
+        self.client.force_authenticate(self.member)
+        response = self.client.get(
+            f"/api/v1/agent-runs/{execution.id}/"
+        )
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_agent_run_requires_authentication(self):
+        response = self.client.post(
+            "/api/v1/agent-runs/",
+            self.payload,
+            format="json",
+        )
+        self.assertIn(response.status_code, (401, 403))
