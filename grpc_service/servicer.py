@@ -8,6 +8,7 @@ import uuid
 from collections import defaultdict
 from datetime import timezone as dt_timezone
 
+import grpc
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
@@ -44,6 +45,45 @@ def _threshold_only(values) -> dict:
         "method": "threshold",
         "forecasted_deficit_24h": round(max(0.0, MOISTURE_THRESHOLD_PCT - lowest), 2),
     }
+
+
+AUDIT_SEVERITIES = ("MEDIUM", "CRITICAL")  # les LOW ne declenchent pas l'agent
+DEFAULT_MEASURES = {"MOISTURE": 50.0, "TEMP": 25.0, "FLOW": 100.0}  # si le noeud n'a pas de mesure
+
+
+def _latest_measures(node) -> dict:
+    """Derniere valeur connue de chaque mesure du noeud (valeurs par defaut sinon)."""
+    measures = dict(DEFAULT_MEASURES)
+    for metric in measures:
+        reading = (TelemetryReading.objects.filter(node=node, metric_type=metric)
+                   .order_by("-timestamp").first())
+        if reading is not None:
+            measures[metric] = reading.value
+    return measures
+
+
+def run_agent_for_node(node, trigger_source: str, thread_id: str):
+    """Lance l'agent LangGraph pour un noeud. Renvoie l'etat final, ou None si l'agent
+    echoue : une panne de l'agent ne doit JAMAIS interrompre l'ingestion."""
+    try:
+        from agent.langgraph_agent import run_sovereign_agent_loop  # import tardif
+
+        measures = _latest_measures(node)
+        state = {
+            "thread_id": thread_id,
+            "node_code": node.node_code,
+            # la region est deduite du texte : on donne le nom canonique du gouvernorat
+            "darja_input": f"fi {node.coop.governorate} urgent",
+            "moisture_pct": measures["MOISTURE"],
+            "temp_c": measures["TEMP"],
+            "flow_l_min": measures["FLOW"],
+            "parsed_intent": {}, "anomaly_report": {}, "mcp_allocation": {},
+            "zk_receipt": {}, "skills_trace": [], "final_explanation": "",
+        }
+        return run_sovereign_agent_loop(state, trigger_source=trigger_source)
+    except Exception:
+        logger.exception("Agent en echec pour le noeud %s : l'ingestion continue", node.node_code)
+        return None
 
 
 class TelemetryIngestServicer(pb_grpc.TelemetryIngestServiceServicer):
@@ -114,9 +154,22 @@ class TelemetryIngestServicer(pb_grpc.TelemetryIngestServiceServicer):
                 forecasted_deficit_24h=result["forecasted_deficit_24h"],
             )
             anomaly = True
-            thread_id = thread_id or f"grpc-auto-{node_code}-{uuid.uuid4().hex[:8]}"
+            node_thread = f"grpc-auto-{node_code}-{uuid.uuid4().hex[:8]}"
+            thread_id = thread_id or node_thread
+            if result["severity"] in AUDIT_SEVERITIES:
+                run_agent_for_node(nodes[node_code], "ANOMALY_ALERT", node_thread)
         return anomaly, thread_id
 
     def TriggerUrgentAudit(self, request, context):
-        # Branchement réel sur l'agent LangGraph : semaine 3.
-        return pb.AuditResponse(status="QUEUED", tx_hash="")
+        node = (ResourceNodePlot.objects.select_related("coop")
+                .filter(node_code=request.node_code).first())
+        if node is None:
+            context.abort(grpc.StatusCode.NOT_FOUND, f"Noeud inconnu : {request.node_code}")
+        thread_id = f"grpc-audit-{node.node_code}-{uuid.uuid4().hex[:8]}"
+        out = run_agent_for_node(node, "MANUAL", thread_id)
+        if out is None:
+            return pb.AuditResponse(status="FAILED", tx_hash="")
+        return pb.AuditResponse(
+            status=out.get("status", "OK"),
+            tx_hash=out.get("zk_receipt", {}).get("tx_hash", ""),
+        )
