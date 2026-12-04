@@ -36,6 +36,26 @@ class StreamTelemetryTests(TestCase):
         self.assertEqual((ack.accepted_count, ack.rejected_count), (1, 0))
         self.assertEqual(TelemetryReading.objects.filter(ingestion_protocol="gRPC").count(), 1)
 
+    def test_replayed_packet_in_same_stream_is_rejected(self):
+        p = packet()
+        ack = self.call(p, p)
+        self.assertEqual((ack.accepted_count, ack.rejected_count), (1, 1))
+        self.assertEqual(TelemetryReading.objects.count(), 1)
+
+    def test_replayed_packet_in_later_stream_is_rejected(self):
+        first_ack = self.call(packet())
+        second_ack = self.call(packet())
+        self.assertEqual((first_ack.accepted_count, first_ack.rejected_count), (1, 0))
+        self.assertEqual((second_ack.accepted_count, second_ack.rejected_count), (0, 1))
+        self.assertEqual(TelemetryReading.objects.count(), 1)
+
+    def test_same_timestamp_with_different_metric_is_accepted(self):
+        moisture = packet(metric="MOISTURE")
+        temperature = packet(metric="TEMP")
+        ack = self.call(moisture, temperature)
+        self.assertEqual((ack.accepted_count, ack.rejected_count), (2, 0))
+        self.assertEqual(TelemetryReading.objects.count(), 2)
+
     def test_bad_signature_is_rejected(self):
         ack = self.call(packet(sig="bad"))
         self.assertEqual((ack.accepted_count, ack.rejected_count), (0, 1))
@@ -88,8 +108,11 @@ class MlIntegrationTests(TestCase):
             coop=coop, owner=owner, node_code="TEST-NODE-1", crop_or_sector_type="Olive")
         self.servicer = TelemetryIngestServicer()
 
-    def stream(self, values):
-        packets = [packet_at(h, v) for h, v in enumerate(values)]
+    def stream(self, values, start_hour=0):
+        packets = [
+            packet_at(start_hour + h, v)
+            for h, v in enumerate(values)
+        ]
         return self.servicer.StreamTelemetry(iter(packets), None)
 
     def test_drop_in_series_creates_one_event_for_the_node(self):
@@ -115,7 +138,7 @@ class MlIntegrationTests(TestCase):
         just_above = MOISTURE_THRESHOLD_PCT + 1.0
         self.assertTrue(self.stream([just_below]).anomaly_triggered)
         AnomalyAndForecastEvent.objects.all().delete()
-        self.assertFalse(self.stream([just_above]).anomaly_triggered)
+        self.assertFalse(self.stream([just_above], start_hour=1).anomaly_triggered)
 
     def test_ml_failure_falls_back_to_threshold(self):
         with patch("grpc_service.servicer.analyze_series", side_effect=RuntimeError("boom")):

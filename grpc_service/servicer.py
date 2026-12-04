@@ -91,6 +91,7 @@ class TelemetryIngestServicer(pb_grpc.TelemetryIngestServiceServicer):
     def StreamTelemetry(self, request_iterator, context):
         accepted = rejected = 0
         nodes, batch = {}, []
+        seen_in_stream = set()
         series = defaultdict(list)  # node_code -> [(timestamp, humidité)]
         valid_metrics = set(TelemetryReading.MetricType.values)
         try:
@@ -110,6 +111,22 @@ class TelemetryIngestServicer(pb_grpc.TelemetryIngestServiceServicer):
                 if node is None:
                     rejected += 1
                     continue
+
+                # Rejeter un paquet deja traite pour ce noeud, cette metrique et ce timestamp.
+                replay_key = (node.pk, p.metric_type, ts)
+
+                if (
+                    replay_key in seen_in_stream
+                    or TelemetryReading.objects.filter(
+                        node=node,
+                        metric_type=p.metric_type,
+                        timestamp=ts,
+                    ).exists()
+                ):
+                    rejected += 1
+                    continue
+
+                seen_in_stream.add(replay_key)
 
                 batch.append(TelemetryReading(
                     node=node, timestamp=ts, metric_type=p.metric_type,
