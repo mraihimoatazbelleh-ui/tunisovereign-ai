@@ -1,4 +1,4 @@
-"""Test de bout en bout de la semaine 2 :
+"""Tests de bout en bout des semaines 2 et 3 :
 simulateur -> gRPC -> moteur ML -> base -> REST, GraphQL, outil MCP, agent."""
 import sys
 from datetime import datetime
@@ -12,7 +12,6 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from agent.langgraph_agent import run_sovereign_agent_loop  # noqa: E402
 from grpc_service import tunisovereign_pb2 as pb  # noqa: E402
 from grpc_service.servicer import TelemetryIngestServicer, _secret  # noqa: E402
 from mcp_server.tunisovereign_mcp import get_recent_anomalies  # noqa: E402
@@ -20,7 +19,8 @@ from simulator.tunisian_simulator import generate  # noqa: E402
 
 from .api_rest import SovereignTokenObtainPairSerializer  # noqa: E402
 from .models import (  # noqa: E402
-    AnomalyAndForecastEvent, ResourceNodePlot, StakeholderUser, TelemetryReading,
+    AgentLoopExecution, AnomalyAndForecastEvent, OnChainZKReceipt,
+    ResourceNodePlot, StakeholderUser, TelemetryReading,
 )
 
 KAS = "KAS-SBEITLA-PLOT-04"
@@ -70,16 +70,88 @@ class EndToEndWeek2Test(TransactionTestCase):
         self.assertGreaterEqual(result["count"], 1)
         self.assertEqual(result["anomalies"][0]["node_code"], KAS)
 
-    def test_agent_loop_still_works(self):
-        state = {
-            "thread_id": self.ack.agent_thread_id,
-            "node_code": KAS,
-            "darja_input": "Ya khouya fi Kasserine el sonda habtet 28% wel skhana 37 darja, lazmenna maa urgent!",
-            "moisture_pct": 28.4, "temp_c": 37.2, "flow_l_min": 182.0,
-            "parsed_intent": {}, "anomaly_report": {}, "mcp_allocation": {},
-            "zk_receipt": {}, "skills_trace": [], "final_explanation": "",
+    def test_automatic_agent_execution_is_persisted(self):
+        execution = AgentLoopExecution.objects.filter(
+            thread_id=self.ack.agent_thread_id
+        ).first()
+
+        self.assertIsNotNone(
+            execution,
+            "gRPC doit d?clencher automatiquement et enregistrer l'agent."
+        )
+        self.assertEqual(execution.trigger_source, "ANOMALY_ALERT")
+        self.assertEqual(execution.node.node_code, KAS)
+
+        receipt = OnChainZKReceipt.objects.filter(
+            agent_execution=execution
+        ).first()
+
+        self.assertIsNotNone(
+            receipt,
+            "L'ex?cution automatique doit produire un re?u ZK."
+        )
+        self.assertTrue(receipt.tx_hash)
+        self.assertTrue(receipt.zk_commitment_hash)
+
+    def test_agent_execution_and_receipt_are_readable_through_rest(self):
+        execution = AgentLoopExecution.objects.get(
+            thread_id=self.ack.agent_thread_id
+        )
+
+        client = APIClient()
+        client.force_authenticate(self.auditor)
+        response = client.get(f"/api/v1/agent-runs/{execution.pk}/")
+
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["thread_id"], self.ack.agent_thread_id)
+        self.assertIsNotNone(body["zk_receipt"])
+        self.assertTrue(body["zk_receipt"]["tx_hash"])
+
+    def test_agent_execution_and_receipt_are_readable_through_graphql(self):
+        token = SovereignTokenObtainPairSerializer.get_token(
+            self.auditor
+        ).access_token
+
+        query = """
+        {
+            cooperatives {
+                nodes {
+                    nodeCode
+                    executions { threadId finalRecommendation }
+                    receipts { txHash }
+                }
+            }
         }
-        out = run_sovereign_agent_loop(state)
-        self.assertEqual(len(out["skills_trace"]), 4)
-        self.assertIn("within_quota", out["mcp_allocation"])
-        self.assertTrue(out["zk_receipt"]["tx_hash"])
+        """
+
+        response = self.client.post(
+            "/graphql/",
+            {"query": query},
+            content_type="application/json",
+            HTTP_AUTHORIZATION=f"Bearer {token}",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertNotIn("errors", body)
+
+        nodes = [
+            node
+            for coop in body["data"]["cooperatives"]
+            for node in coop["nodes"]
+        ]
+        kas = next(node for node in nodes if node["nodeCode"] == KAS)
+
+        executions = kas["executions"]
+        self.assertTrue(executions)
+        self.assertTrue(
+            any(
+                item["threadId"] == self.ack.agent_thread_id
+                for item in executions
+            )
+        )
+
+        receipts = kas["receipts"]
+        self.assertTrue(receipts)
+        self.assertTrue(all(item["txHash"] for item in receipts))
