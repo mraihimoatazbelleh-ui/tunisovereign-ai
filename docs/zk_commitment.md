@@ -64,3 +64,57 @@ Le secret HMAC doit rester confidentiel et ne doit jamais etre publie sur GitHub
 | Rejeu du commitment sur Anvil | PASS |
 
 **Resultat : 6 tests reussis sur 6.**
+
+## 7. Différence entre Hash Commitment et ZK-SNARK
+
+Il est important de distinguer un mécanisme de commitment basé sur un hash cryptographique d'une véritable preuve à divulgation nulle de connaissance (Zero-Knowledge Proof).
+
+### 7.1 Hash Commitment
+
+Un hash commitment consiste à calculer une empreinte cryptographique à partir de données, généralement avec un mécanisme de salage.
+
+Dans TuniSovereign :
+- Les données comprennent le code du nœud, la quantité approuvée et le quota maximal.
+- SHA-256 calcule le commitment.
+- Le salt est dérivé du `thread_id` avec HMAC-SHA256 et le secret `ZK_COMMITMENT_SECRET`.
+- La fonction `verify_zk_commitment()` recalcule l'empreinte pour vérifier la cohérence des données.
+
+**Objectif :** assurer l'intégrité des données engagées et permettre de détecter une modification.
+
+**Limite :** le hash ne prouve pas mathématiquement que l'allocation respecte le quota. Il ne démontre pas non plus, à lui seul, qu'une propriété est vraie sans révéler les données utilisées.
+
+### 7.2 Preuve ZK-SNARK
+
+Un ZK-SNARK (Zero-Knowledge Succinct Non-Interactive Argument of Knowledge) est un système cryptographique permettant à un prouveur de démontrer qu'une déclaration respecte certaines contraintes, sans révéler les données privées sous-jacentes.
+
+Dans notre cas, une preuve ZK-SNARK pourrait démontrer que :
+
+- La quantité allouée est positive.
+- La quantité allouée ne dépasse pas le quota autorisé.
+- Les données utilisées respectent les contraintes définies par le circuit cryptographique.
+
+Le vérificateur pourrait valider cette preuve sans connaître les valeurs privées utilisées dans le calcul.
+
+**Objectif :** prouver la validité d'une opération tout en préservant la confidentialité des données.
+
+### 7.3 Tableau comparatif
+
+| Critère | Hash Commitment (implémentation actuelle) | ZK-SNARK |
+| :--- | :--- | :--- |
+| Principe | Empreinte cryptographique des données | Preuve cryptographique d'une déclaration |
+| Technologie | SHA-256 et HMAC-SHA256 | Système de preuve basé sur un circuit cryptographique |
+| Vérification | Recalcul et comparaison du hash | Vérification de la preuve avec une clé de vérification |
+| Confidentialité | Dépend du salt et de la gestion du secret | Permet de prouver sans révéler les données privées |
+| Preuve du respect du quota | Non, pas avec le hash seul | Oui, si la contrainte est intégrée au circuit |
+| Complexité | Faible | Plus élevée |
+| Utilisation actuelle dans TuniSovereign | Oui | Non |
+
+### 7.4 Conclusion pour TuniSovereign
+
+L'implémentation actuelle de TuniSovereign utilise un mécanisme de commitment basé sur SHA-256 et un salt dérivé par HMAC-SHA256. Le smart contract vérifie séparément la contrainte de quota et empêche le rejeu des commitments.
+
+Il ne s'agit pas d'une implémentation ZK-SNARK.
+
+Une évolution future pourrait intégrer un circuit ZK-SNARK afin de prouver cryptographiquement qu'une allocation respecte les règles du système sans divulguer les valeurs privées correspondantes.
+
+Cette distinction doit être conservée dans toute présentation technique du projet afin de ne pas attribuer à l'implémentation actuelle des garanties cryptographiques qu'elle ne fournit pas.
