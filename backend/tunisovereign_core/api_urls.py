@@ -2,7 +2,7 @@ from django.urls import path, include
 from rest_framework.routers import DefaultRouter
 
 from .api_rest import (
-    CooperativeUnitViewSet, TelemetryReadingViewSet,
+    CooperativeUnitViewSet, ResourceNodePlotViewSet, TelemetryReadingViewSet,
     AnomalyAndForecastEventViewSet, OnChainZKReceiptViewSet,
     AgentLoopExecutionViewSet,
     darja_intent_webhook,
@@ -10,6 +10,7 @@ from .api_rest import (
 
 router = DefaultRouter()
 router.register("cooperatives", CooperativeUnitViewSet, basename="cooperatives")
+router.register("resource-nodes", ResourceNodePlotViewSet, basename="resource-nodes")
 router.register("telemetry", TelemetryReadingViewSet, basename="telemetry")
 router.register("anomalies", AnomalyAndForecastEventViewSet, basename="anomalies")
 router.register("zk-receipts", OnChainZKReceiptViewSet, basename="zk-receipts")
