@@ -105,9 +105,21 @@ class CooperativeUnitSerializer(serializers.ModelSerializer):
 
 
 class ResourceNodePlotSerializer(serializers.ModelSerializer):
+    coop_name = serializers.CharField(source="coop.name", read_only=True)
+    governorate = serializers.CharField(source="coop.governorate", read_only=True)
+
     class Meta:
         model = ResourceNodePlot
-        fields = "__all__"
+        fields = [
+            "id",
+            "node_code",
+            "coop",
+            "coop_name",
+            "governorate",
+            "crop_or_sector_type",
+            "allocated_share_pct",
+            "is_valve_or_dispatch_active",
+        ]
 
 
 class TelemetryReadingSerializer(serializers.ModelSerializer):
@@ -156,6 +168,12 @@ class CooperativeUnitViewSet(viewsets.ModelViewSet):
         if self.action in ("list", "retrieve"):
             return [IsCoopMember()]
         return [IsNationalAdmin()]
+
+
+class ResourceNodePlotViewSet(viewsets.ReadOnlyModelViewSet):
+    queryset = ResourceNodePlot.objects.select_related("coop").all().order_by("node_code")
+    serializer_class = ResourceNodePlotSerializer
+    permission_classes = [IsCoopMember]
 
 
 class TelemetryReadingViewSet(viewsets.ModelViewSet):
