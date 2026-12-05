@@ -24,7 +24,11 @@ django.setup()
 
 from mcp.server.fastmcp import FastMCP  # noqa: E402
 from tunisovereign_core.ml.constants import MOISTURE_THRESHOLD_PCT  # noqa: E402
-from tunisovereign_core.models import AnomalyAndForecastEvent, CooperativeUnit  # noqa: E402
+from tunisovereign_core.models import (  # noqa: E402
+    AnomalyAndForecastEvent,
+    CooperativeUnit,
+    TelemetryReading,
+)
 
 mcp = FastMCP("TuniSovereign-MCP-Server")
 
@@ -55,6 +59,43 @@ def get_governorate_quota_policy(governorate: str) -> dict:
         "critical_threshold": MOISTURE_THRESHOLD_PCT,
         "priority_tier": coops[0].track_domain,
         "cooperatives": [c.name for c in coops],
+    }
+
+
+@mcp.resource("tunisovereign://governorate/{governorate}/recent-telemetry")
+def get_recent_telemetry(governorate: str) -> dict:
+    """Derniers releves de telemetrie d'un gouvernorat, du plus recent au plus ancien."""
+    governorate = unquote(governorate)
+
+    limit = 5
+
+    if not CooperativeUnit.objects.filter(governorate=governorate).exists():
+        known = sorted(set(
+            CooperativeUnit.objects.values_list("governorate", flat=True)
+        ))
+        raise ValueError(
+            f"Unknown governorate: {governorate!r}. Known: {known}"
+        )
+
+    readings = (
+        TelemetryReading.objects
+        .select_related("node", "node__coop")
+        .filter(node__coop__governorate=governorate)
+        .order_by("-timestamp")[:limit]
+    )
+
+    items = [{
+        "node_code": reading.node.node_code,
+        "timestamp": reading.timestamp.isoformat(),
+        "metric_type": reading.metric_type,
+        "value": reading.value,
+        "ingestion_protocol": reading.ingestion_protocol,
+    } for reading in readings]
+
+    return {
+        "governorate": governorate,
+        "count": len(items),
+        "readings": items,
     }
 
 
