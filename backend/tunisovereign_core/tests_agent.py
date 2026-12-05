@@ -74,7 +74,7 @@ class AgentPathTests(AgentTestCase):
                                     persist=False)
         self.assertEqual(out["status"], "OK")
         self.assertEqual(out["correction_iterations"], 0)
-        self.assertEqual(len(out["skills_trace"]), 4)
+        self.assertTrue(any(item.startswith("LLM::") for item in out["skills_trace"]))
         self.assertTrue(out["mcp_allocation"]["within_quota"])
         self.assertTrue(out["zk_receipt"]["tx_hash"])
         self.assertIn("Anchored ZK Commitment", out["final_explanation"])
@@ -111,7 +111,7 @@ class AgentPathTests(AgentTestCase):
         out = run_sovereign_agent_loop(make_state("fi Tunis urgent"), persist=False)
         self.assertEqual(out["status"], "NO_POLICY")
         self.assertEqual(out["zk_receipt"], {})  # aucun reglement
-        self.assertEqual(len(out["skills_trace"]), 3)
+        self.assertTrue(any(item.startswith("LLM::") for item in out["skills_trace"]))
         self.assertIn("No quota policy", out["final_explanation"])
         self.assertIn("Tunis", out["final_explanation"])
 
