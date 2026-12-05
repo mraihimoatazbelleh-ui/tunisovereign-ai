@@ -27,6 +27,7 @@ from agent.skills.tunisovereign_skills import (  # noqa: E402
 )
 from contracts.web3_zk_client import anchor_commitment_on_anvil  # noqa: E402
 from mcp_server.tunisovereign_mcp import calculate_sovereign_quota_allocation  # noqa: E402
+from agent.llm_provider import generate_explanation  # noqa: E402
 
 MAX_CORRECTIONS = 3
 MCP_TRACE = "FastMCP::calculate_sovereign_quota_allocation"
@@ -158,7 +159,7 @@ def explain(state: SovereignAgentState) -> dict:
     )
     if state["status"] == "NO_POLICY":
         text = head + (f"No quota policy exists for {gov}: no allocation was "
-                        f"computed and nothing was settled.")
+                       f"computed and nothing was settled.")
     else:
         allocation = state["mcp_allocation"]
         receipt = state["zk_receipt"]
@@ -169,14 +170,19 @@ def explain(state: SovereignAgentState) -> dict:
         )
         if state["correction_iterations"]:
             text += (f"Proposal corrected to the quota in "
-                    f"{state['correction_iterations']} step(s). ")
+                     f"{state['correction_iterations']} step(s). ")
         text += (
             f"Anchored ZK Commitment {receipt['zk_commitment_hash'][:18]}... "
             f"in Tx {receipt['tx_hash'][:18]}..."
         )
         if receipt.get("simulated"):
             text += " [simulated: blockchain offline]"
-    return {"final_explanation": text}
+
+    explanation, provider = generate_explanation(text)
+    return {
+        "final_explanation": explanation,
+        "skills_trace": state["skills_trace"] + [f"LLM::{provider}"],
+    }
 
 
 # ---------------------------------------------------------------- routage
