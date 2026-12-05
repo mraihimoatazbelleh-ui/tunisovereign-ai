@@ -96,7 +96,7 @@ def api_request(method, path, **kwargs):
             method,
             _url(path),
             headers=headers,
-            timeout=15,
+            timeout=120,
             **kwargs,
         )
 
@@ -111,7 +111,7 @@ def api_request(method, path, **kwargs):
                 method,
                 _url(path),
                 headers=headers,
-                timeout=15,
+                timeout=120,
                 **kwargs,
             )
 
@@ -198,3 +198,6 @@ def get_agent_run(execution_id):
         "GET",
         f"api/v1/agent-runs/{execution_id}/",
     )
+def get_agent_runs():
+    """Récupère l'historique complet des exécutions de l'agent."""
+    return get_collection("agent-runs", fetch_all=True)

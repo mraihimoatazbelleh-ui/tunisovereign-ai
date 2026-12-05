@@ -149,10 +149,42 @@ class OnChainZKReceiptSerializer(serializers.ModelSerializer):
 
 class AgentLoopExecutionSerializer(serializers.ModelSerializer):
     zk_receipt = OnChainZKReceiptSerializer(read_only=True)
+    agent_status = serializers.SerializerMethodField()
+    correction_iterations = serializers.SerializerMethodField()
+    final_explanation = serializers.CharField(
+        source="final_recommendation",
+        read_only=True,
+    )
 
     class Meta:
         model = AgentLoopExecution
         fields = "__all__"
+
+    def get_agent_status(self, obj):
+        trace = obj.skills_executed or []
+
+        if any("(no policy)" in str(item).lower() for item in trace):
+            return "NO_POLICY"
+
+        if any(str(item).startswith("PolicyCorrection#") for item in trace):
+            return "CORRECTED"
+
+        if not obj.final_recommendation:
+            return "RUNNING"
+
+        try:
+            receipt = obj.zk_receipt
+        except OnChainZKReceipt.DoesNotExist:
+            receipt = None
+
+        return "OK" if receipt else "UNKNOWN"
+
+    def get_correction_iterations(self, obj):
+        trace = obj.skills_executed or []
+        return sum(
+            1 for item in trace
+            if str(item).startswith("PolicyCorrection#")
+        )
 
 
 # ============================================================================
@@ -223,6 +255,7 @@ class AgentRunCreateSerializer(serializers.Serializer):
 
 
 class AgentLoopExecutionViewSet(
+    mixins.ListModelMixin,
     mixins.RetrieveModelMixin,
     viewsets.GenericViewSet
 ):
