@@ -44,3 +44,43 @@ L'agent doit : comprendre une demande en Darja, vérifier l'anomalie, calculer l
 | **Facilité de test** | Simple (fonctions pures) | Simple (nœud par nœud) | Difficile (réponses variables) | Difficile à automatiser | Très simple |
 | **Souplesse (cas imprévus)** | Faible | Moyenne | **Élevée** | Faible | Très faible |
 | **Adapté à un système qui engage de l'eau et un registre blockchain** | Oui | **Oui, le meilleur compromis** | Risqué (décision non déterministe) | Partiel (orchestration) | Trop rigide |
+## Matrice 3 : évaluation des modèles de détection d'anomalies
+
+### 1. Définitions des métriques
+
+Les métriques Precision, Recall et F1-score permettent d'évaluer la qualité d'un modèle de classification, notamment dans la détection des anomalies.
+
+| Métrique | Formule | Interprétation |
+| :--- | :--- | :--- |
+| **Precision** | TP / (TP + FP) | Proportion des anomalies détectées qui sont réellement des anomalies. Une valeur élevée signifie moins de fausses alertes. |
+| **Recall (Rappel)** | TP / (TP + FN) | Proportion des anomalies réelles correctement détectées. Une valeur élevée signifie moins d'anomalies manquées. |
+| **F1-score** | 2 × (Precision × Recall) / (Precision + Recall) | Moyenne harmonique de Precision et Recall. Elle mesure l'équilibre entre les deux. |
+
+**Définitions complémentaires :**
+
+- TP (True Positive) : anomalie réelle correctement détectée.
+- FP (False Positive) : mesure normale signalée à tort comme anomalie.
+- FN (False Negative) : anomalie réelle non détectée.
+- TN (True Negative) : mesure normale correctement identifiée comme normale.
+
+### 2. Résultats du benchmark TuniSovereign
+
+Le benchmark est exécuté sur un jeu de données synthétique reproductible : 6 nœuds, 72 mesures horaires par nœud, soit 432 observations. Des chutes brutales d'humidité sont injectées pour simuler des fuites et sont utilisées comme étiquettes de référence.
+
+| Méthode | TP | FP | FN | Precision | Recall | F1-score |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Z-score | 12 | 2 | 12 | 0.857 | 0.500 | 0.632 |
+| Isolation Forest brut | 21 | 3 | 3 | 0.875 | 0.875 | **0.875** |
+| Isolation Forest filtré | 15 | 0 | 9 | **1.000** | 0.625 | 0.769 |
+| Combinaison | 15 | 2 | 9 | 0.882 | 0.625 | 0.732 |
+
+### 3. Interprétation des résultats
+
+- **Z-score :** détecte 50 % des anomalies réelles. Il manque donc une partie importante des fuites simulées.
+- **Isolation Forest brut :** obtient le meilleur F1-score (0.875), avec un bon équilibre entre les anomalies détectées et les fausses alertes.
+- **Isolation Forest filtré :** atteint une Precision de 1.000, ce qui signifie qu'aucune fausse alerte n'a été observée dans ce benchmark. En revanche, son Recall est de 0.625.
+- **Combinaison :** l'union des prédictions Z-score et Isolation Forest filtré atteint un F1-score de 0.732. Elle ne dépasse pas Isolation Forest brut sur ce jeu de données.
+
+**Conclusion :** sur ce benchmark synthétique, Isolation Forest brut présente le meilleur équilibre global selon le F1-score. Le choix d'un modèle en production doit toutefois tenir compte du coût des fausses alertes et des anomalies manquées.
+
+**Limite :** ces résultats sont issus de données synthétiques générées avec une graine fixe. Ils ne constituent pas une preuve de performance sur des données agricoles réelles. Une validation sur des données terrain étiquetées reste nécessaire.
