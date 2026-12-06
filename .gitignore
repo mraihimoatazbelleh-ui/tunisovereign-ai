@@ -31,3 +31,6 @@ broadcast/
 docker-compose.override.yml
 
 .venv312/
+
+# Node.js dependencies
+node_modules/

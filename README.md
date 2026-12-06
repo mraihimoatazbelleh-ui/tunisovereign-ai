@@ -1,186 +1,488 @@
-# TuniSovereign-AI — Track 1 : TunicChain-Sovereign
+# TuniSovereign-AI
 
-Projet DS2 2026–2027, ISG Tunis. Plateforme de gestion de l'eau et des ressources agricoles pour les coopératives des gouvernorats de l'intérieur (Kasserine, Sidi Bouzid, Gafsa).
+**Track 1 — TunicChain-Sovereign**\
+*Autonomous ZK Water, SONEDE/GDA Aquifer & Agricultural Co-op Network for Interior Governorates*
 
-- **Groupe :** Mraihi moataz belleh - Bouali oussema - Zouaghi nour el houda - Labidi oumaima
-- **Dépôt :** https://github.com/mraihimoatazbelleh-ui/tunisovereign-ai
-- **Rendu :** mardi 8 décembre 2026, 23h59. Soutenances du 9 au 11 décembre 2026.
+Projet DS2 — Année universitaire 2026–2027\
+Institut Supérieur de Gestion de Tunis (ISG)
 
-## État d'avancement
+**Équipe :**\
+Mraihi Moataz Belleh — Bouali Oussema — Zouaghi Nour El Houda — Labidi Oumaima
 
-| Semaine | Contenu | État |
-| :--- | :--- | :--- |
-| 1 | Modèles Django 6, JWT et rôles, REST (DRF), GraphQL (Strawberry + DataLoader), gRPC + simulateur, Docker, UML | Fait, voir `docs/week1_status.md` |
-| 2 | Moteur ML (IsolationForest + z-score), serveur FastMCP, 3 skills de l'agent | À faire |
-| 3 | Agent LangGraph, contrat Solidity et reçus ZK | À faire |
-| 4 | Dashboard Streamlit, workflow n8n, vidéo de démonstration | À faire |
+**Dépôt GitHub :** https://github.com/mraihimoatazbelleh-ui/tunisovereign-ai
 
-Les dossiers `agent/`, `mcp_server/`, `contracts/`, `dashboard/` et `workflows/` viennent du template du professeur. Ils ne sont pas encore intégrés ni validés par le groupe.
+---
 
-## Architecture de la semaine 1
+## 1. Présentation du projet
+
+TuniSovereign-AI est une plateforme de gestion intelligente et souveraine des ressources hydriques agricoles. Elle vise à améliorer le suivi de l'eau, la détection des anomalies, la transparence des allocations et la traçabilité des décisions.
+
+Le projet s'intéresse notamment aux problématiques rencontrées dans les gouvernorats de Kasserine, Sidi Bouzid, Gafsa et Kairouan :
+
+- Surexploitation et raréfaction des nappes phréatiques.
+- Manque de transparence dans le rationnement des Groupements de Développement Agricole (GDA).
+- Fuites et pertes d'eau dans les réseaux.
+- Difficulté d'accès aux mécanismes de financement vert.
+
+La plateforme combine ingestion de télémétrie, détection d'anomalies, agent intelligent, outils MCP, engagement cryptographique et registre blockchain.
+
+## 2. Architecture générale
+
+L'architecture repose sur six couches complémentaires.
+
+### Couche 1 — Backend Django multi-protocoles
+
+Le backend Django assure la gestion des données, des utilisateurs et des interfaces de communication.
+
+- **REST API :** Django REST Framework avec authentification JWT et permissions par rôle.
+- **GraphQL :** Strawberry GraphQL avec DataLoader pour limiter les requêtes N+1.
+- **gRPC :** ingestion des mesures de télémétrie en flux continu à l'aide de Protocol Buffers.
+- **Communication temps réel :** Django Channels et composants associés.
+
+### Couche 2 — Machine Learning et détection d'anomalies
+
+Le moteur ML analyse les séries de mesures hydriques.
+
+- Z-score glissant.
+- Isolation Forest.
+- Seuils d'humidité configurables.
+- Prévision du déficit hydrique sur 24 heures.
+- Évaluation avec Precision, Recall et F1-score.
+
+Les résultats détaillés du benchmark sont disponibles dans `docs/comparison_matrices.md`.
+
+### Couche 3 — Agent intelligent et outils MCP
+
+L'agent repose sur LangGraph et organise le traitement des demandes et des alertes.
+
+Il intègre notamment :
+
+- Compréhension des demandes en Darja tunisienne.
+- Analyse des anomalies.
+- Calcul et validation des allocations de quotas.
+- Boucle de correction des allocations.
+- Appels aux outils exposés par le serveur FastMCP.
+- Génération d'explications avec un fournisseur LLM compatible, notamment Groq ou Ollama.
+- Persistance des exécutions et des résultats.
+
+Les compétences de l'agent sont regroupées dans `agent/skills/`.
+
+### Couche 4 — Blockchain et engagement cryptographique
+
+La couche blockchain utilise :
+
+- Le contrat Solidity `TuniSovereignLedger.sol`.
+- Anvil pour l'environnement blockchain local.
+- Web3.py pour communiquer avec le contrat.
+- SHA-256 et HMAC-SHA256 pour produire et vérifier les engagements cryptographiques.
+
+Le contrat contrôle notamment les quotas et empêche la réutilisation d'un engagement déjà enregistré.
+
+**Limite cryptographique importante :** l'implémentation actuelle utilise un hash commitment. Elle ne constitue pas une preuve ZK-SNARK. Le contrôle du quota est effectué séparément par le smart contract.
+
+Détails : `docs/zk_commitment.md`.
+
+### Couche 5 — Tableau de bord
+
+Le tableau de bord Streamlit présente les fonctionnalités de supervision et d'analyse :
+
+- Vue d'ensemble.
+- Carte des gouvernorats.
+- Télémétrie et humidité.
+- Console de l'agent.
+- Inspection des traces d'exécution.
+- Vérification blockchain.
+- Événements en temps réel.
+
+### Couche 6 — Automatisation n8n
+
+L'intégration n8n permet de connecter Django à des workflows externes.
+
+Deux flux sont documentés :
+
+- Alertes Django vers n8n lors d'une anomalie critique ou de l'ancrage d'un reçu.
+- Réception d'un message Darja dans n8n puis transmission à l'API Django.
+
+Le workflow importable est disponible dans `workflows/`.
+
+Documentation : `docs/n8n_integration.md`.
+
+## 3. Structure du dépôt
 
 ```text
-Simulateur --(gRPC, signé HMAC)--> Serveur gRPC --> Base de données <-- REST (DRF) / GraphQL
- (capteurs)      port 50051                         (7 modèles)         protégés par JWT
+tunisovereign-ai/
+│
+├── agent/
+│   ├── langgraph_agent.py
+│   ├── llm_provider.py
+│   ├── persistence.py
+│   └── skills/
+│
+├── backend/
+│   └── tunisovereign_core/
+│       ├── models.py
+│       ├── ...
+│       └── tests/
+│
+├── contracts/
+│   ├── TuniSovereignLedger.sol
+│   ├── deploy_contract.py
+│   ├── chain_verifier.py
+│   └── web3_zk_client.py
+│
+├── dashboard/
+│   ├── Home.py
+│   ├── streamlit_command_center.py
+│   └── pages/
+│
+├── docs/
+│   ├── uml_class.mmd
+│   ├── uml_sequence.mmd
+│   ├── uml-class.png
+│   ├── uml-class.svg
+│   ├── uml-sequence.png
+│   ├── uml-sequence.svg
+│   ├── week1_status.md
+│   ├── week2_status.md
+│   ├── WEEK3_IMPLEMENTATION.md
+│   ├── comparison_matrices.md
+│   ├── zk_commitment.md
+│   └── n8n_integration.md
+│
+├── grpc_service/
+├── mcp_server/
+├── protos/
+├── simulator/
+├── tests/
+├── workflows/
+│
+├── .env.example
+├── .gitignore
+├── Dockerfile
+├── docker-compose.yml
+└── requirements.txt
 ```
 
-Diagrammes UML : `docs/uml_class.mmd` et `docs/uml_sequence.mmd` (sources Mermaid).
+## 4. Technologies utilisées
 
-## Structure du dépôt
+| Domaine | Technologies |
+|---|---|
+| Backend | Python, Django 6 |
+| API REST | Django REST Framework, SimpleJWT |
+| API GraphQL | Strawberry GraphQL, DataLoader |
+| Communication | gRPC, Protocol Buffers, Django Channels |
+| Machine Learning | Scikit-learn, NumPy, Pandas |
+| Agent intelligent | LangGraph, LangChain Core |
+| Outils | FastMCP |
+| LLM | Groq ou Ollama |
+| Base de données | PostgreSQL |
+| Temps réel | Redis |
+| Blockchain | Solidity, Foundry Anvil, Web3.py |
+| Interface | Streamlit, Plotly |
+| Automatisation | n8n |
+| Conteneurisation | Docker, Docker Compose |
 
-```text
-backend/
-  manage.py
-  config/                     # settings.py, urls.py
-  tunisovereign_core/
-    models.py                 # 7 modèles + StakeholderUser (4 rôles)
-    migrations/               # 0001_initial, 0002_agentloopexecution_node
-    api_rest.py               # JWT, permissions par rôle, ViewSets, webhook darja
-    api_urls.py               # routes /api/v1/
-    graphql_schema.py         # schéma Strawberry + DataLoaders
-    graphql_urls.py           # vue /graphql/ (JWT obligatoire)
-    admin.py
-    management/commands/seed_demo.py
-    tests_*.py                # modèles, REST, RBAC, GraphQL, gRPC
-protos/tunisovereign.proto    # contrat gRPC
-grpc_service/                 # server.py, servicer.py, stubs générés
-simulator/tunisian_simulator.py
-docs/                         # UML et état d'avancement
-docker-compose.yml, Dockerfile, .env.example
+## 5. Prérequis
+
+Pour exécuter le projet :
+
+- Python 3.12 ou version compatible avec les dépendances.
+- Docker et Docker Compose.
+- Git.
+- Un environnement Windows, Linux ou macOS.
+- Node.js et Mermaid CLI uniquement si l'on souhaite régénérer les diagrammes UML.
+
+Un fournisseur LLM externe ou local peut être configuré pour les fonctionnalités qui nécessitent une génération de texte.
+
+## 6. Configuration de l'environnement
+
+Cloner le dépôt :
+
+```powershell
+git clone https://github.com/mraihimoatazbelleh-ui/tunisovereign-ai.git
+cd tunisovereign-ai
 ```
 
-## Prérequis
+Créer le fichier d'environnement local :
 
-- Python **3.12** ou plus (Django 6 ne fonctionne pas avec 3.11).
-- Base de données : SQLite par défaut. PostgreSQL **15 ou plus** est utilisé dès que `POSTGRES_HOST` est défini (Docker fournit la version 16).
+```powershell
+Copy-Item .env.example .env
+```
 
-## Lancement en local
+Le fichier `.env` contient les paramètres locaux. Il ne doit jamais être ajouté à Git.
 
-Depuis la racine du projet :
+### Principales variables d'environnement
+
+| Variable | Description |
+|---|---|
+| `DJANGO_SECRET_KEY` | Clé secrète Django |
+| `DEBUG` | Mode de développement |
+| `POSTGRES_DB` | Nom de la base PostgreSQL |
+| `POSTGRES_USER` | Utilisateur PostgreSQL |
+| `POSTGRES_PASSWORD` | Mot de passe PostgreSQL |
+| `POSTGRES_HOST` | Hôte PostgreSQL |
+| `POSTGRES_PORT` | Port PostgreSQL |
+| `REDIS_URL` | Adresse de Redis |
+| `GROQ_API_KEY` | Clé API Groq, si utilisé |
+| `GROQ_MODEL` | Modèle Groq |
+| `OLLAMA_BASE_URL` | Adresse du serveur Ollama |
+| `OLLAMA_MODEL` | Modèle Ollama |
+| `WEB3_RPC_URL` | Adresse RPC blockchain |
+| `CONTRACT_ADDRESS` | Adresse du contrat déployé |
+| `AGENT_PRIVATE_KEY` | Clé du compte blockchain local |
+| `ZK_COMMITMENT_SECRET` | Secret utilisé pour dériver le salt |
+| `GRPC_HMAC_SECRET` | Secret de signature HMAC des paquets |
+| `GRPC_PORT` | Port du serveur gRPC |
+| `CORS_ALLOWED_ORIGINS` | Origines autorisées |
+| `N8N_WEBHOOK_URL` | URL du webhook sortant n8n |
+| `N8N_WEBHOOK_SECRET` | Secret optionnel du webhook |
+
+Les valeurs présentes dans `.env.example` sont destinées au développement et à la démonstration locale. Elles doivent être remplacées par des valeurs sécurisées dans tout autre environnement. La clé privée fournie pour Anvil est une clé de test locale et ne doit jamais être utilisée avec des fonds réels.
+
+## 7. Lancement avec Docker Compose
+
+Docker Compose permet d'orchestrer les services du projet.
+
+Créer le fichier `.env` à partir de `.env.example`, puis lancer :
+
+```powershell
+docker compose up -d --build
+```
+
+Cette commande démarre les services définis dans le fichier Compose, notamment :
+
+- PostgreSQL.
+- Redis.
+- Anvil.
+- Déploiement automatique du contrat.
+- Migrations Django et initialisation des données de démonstration.
+- Serveur gRPC.
+- Dashboard Streamlit.
+- Service n8n.
+
+Le simulateur est défini dans le profil `sim`. Pour le lancer :
+
+```powershell
+docker compose --profile sim run --rm simulator
+```
+
+Consulter l'état des services :
+
+```powershell
+docker compose ps -a
+```
+
+Consulter les journaux :
+
+```powershell
+docker compose logs -f grpc
+docker compose logs -f deploy-contract
+docker compose logs -f dashboard
+```
+
+Accès locaux :
+
+| Service | Adresse |
+|---|---|
+| Dashboard | http://localhost:8501 |
+| n8n | http://localhost:5678 |
+| Anvil RPC | http://localhost:8545 |
+| gRPC | localhost:50051 |
+
+Arrêter les services :
+
+```powershell
+docker compose down
+```
+
+Les volumes persistants ne sont pas supprimés par cette commande. Pour supprimer également les volumes, utiliser `docker compose down -v` avec prudence.
+
+## 8. Lancement local du backend
+
+Il est également possible de lancer le backend sans Docker.
+
+Créer et activer un environnement virtuel :
 
 ```powershell
 python -m venv .venv
 .venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-copy .env.example .env
+```
 
+Installer les dépendances :
+
+```powershell
+pip install -r requirements.txt
+```
+
+Créer le fichier `.env` :
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Se placer dans le backend :
+
+```powershell
 cd backend
+```
+
+Appliquer les migrations :
+
+```powershell
 python manage.py migrate
+```
+
+Initialiser les données de démonstration :
+
+```powershell
 python manage.py seed_demo
+```
+
+Lancer le serveur Django :
+
+```powershell
 python manage.py runserver
 ```
 
-- Administration : http://127.0.0.1:8000/admin/ (créer un compte avec `python manage.py createsuperuser`).
-- GraphiQL : http://127.0.0.1:8000/graphql/ (nécessite un token JWT).
+Accès utiles :
 
-### Comptes de démonstration
+- Administration : http://127.0.0.1:8000/admin/
+- API REST : http://127.0.0.1:8000/api/v1/
+- GraphQL : http://127.0.0.1:8000/graphql/
 
-`seed_demo` crée 6 comptes, tous avec le mot de passe `demo1234` :
+La commande `seed_demo` initialise les comptes et les données de démonstration. Consulter son implémentation avant de la relancer sur une base contenant des données à conserver.
 
-| Utilisateur | Rôle |
-| :--- | :--- |
-| `farmer_kasserine`, `farmer_sidibouzid`, `farmer_gafsa` | COOP_MEMBER |
+## 9. Authentification et comptes de démonstration
+
+Le projet utilise une authentification JWT et des permissions associées aux rôles.
+
+Les comptes de démonstration créés par `seed_demo` comprennent notamment :
+
+| Identifiant | Rôle |
+|---|---|
+| `farmer_kasserine` | COOP_MEMBER |
+| `farmer_sidibouzid` | COOP_MEMBER |
+| `farmer_gafsa` | COOP_MEMBER |
 | `auditor_gafsa` | REGIONAL_AUDITOR |
 | `admin_national` | NATIONAL_ADMIN |
 | `agent_mcp` | AGENT_SERVICE |
 
-La commande crée aussi 3 coopératives, 3 parcelles et 72 mesures d'humidité (graine aléatoire 42, reproductible). **Relancer `seed_demo` efface et recrée les mesures de ces 3 parcelles.**
+Mot de passe de démonstration : `demo1234`.
 
-## API
+Ces identifiants sont réservés aux environnements de démonstration. Ils doivent être remplacés dans tout environnement réel.
 
-### Authentification
+## 10. Simulateur et ingestion gRPC
 
-| Méthode | Route | Rôle |
-| :--- | :--- | :--- |
-| POST | `/api/auth/register/` | Ouvert. Le rôle n'est pas modifiable : un nouvel utilisateur est toujours COOP_MEMBER |
-| POST | `/api/auth/login/` | Renvoie `access` et `refresh`. Le token contient `role`, `governorate`, `wallet_address`, `preferred_dialect` |
-| POST | `/api/auth/refresh/` | Nouveau token d'accès |
+Le simulateur envoie des mesures de télémétrie au serveur gRPC.
 
-Ensuite, envoyer l'en-tête `Authorization: Bearer <access>`.
-
-### REST (`/api/v1/`, pagination de 50)
-
-| Route | Lecture | Écriture | Filtres |
-| :--- | :--- | :--- | :--- |
-| `cooperatives/` | tout utilisateur connecté | NATIONAL_ADMIN | `governorate` |
-| `telemetry/` | tout utilisateur connecté | REGIONAL_AUDITOR, NATIONAL_ADMIN, AGENT_SERVICE | `node`, `metric_type` |
-| `anomalies/` | REGIONAL_AUDITOR, NATIONAL_ADMIN, AGENT_SERVICE | NATIONAL_ADMIN | `node`, `severity` |
-| `zk-receipts/` | tout utilisateur connecté | lecture seule | `network_name`, `is_verified_on_chain` |
-| `darja-intent/` (POST) | tout utilisateur connecté | | |
-
-Validations : quota de coopérative strictement positif et humidité du sol entre 0 et 100, avec réponse 400 claire avant la contrainte SQL. Le webhook `darja-intent/` renvoie 400 si l'entrée est vide ou si une mesure n'est pas un nombre, et 503 si l'agent n'est pas disponible.
-
-### GraphQL (`/graphql/`)
-
-Un token JWT valide est obligatoire (401 sinon). La chaîne Coopérative, Nodes, Anomalies, Exécutions, Receipts est chargée par DataLoader : une seule requête SQL par niveau, quel que soit le nombre de coopératives. Les anomalies et les exécutions de l'agent sont réservées aux rôles REGIONAL_AUDITOR, NATIONAL_ADMIN et AGENT_SERVICE.
-
-```graphql
-{
-  cooperatives {
-    name
-    governorate
-    nodes { nodeCode receipts { txHash } }
-  }
-}
-```
-
-Exemple avec curl (obtenir d'abord un token via `/api/auth/login/`) :
-
-```bash
-curl -X POST http://127.0.0.1:8000/graphql/ \
-  -H "Authorization: Bearer <access>" -H "Content-Type: application/json" \
-  -d '{"query": "{ cooperatives { name governorate } }"}'
-```
-
-## gRPC et simulateur
+Lancer le serveur :
 
 ```powershell
-# terminal 1, depuis la racine du projet
 python grpc_service/server.py
-
-# terminal 2
-python simulator/tunisian_simulator.py            # envoie 216 paquets signés
-python simulator/tunisian_simulator.py --tamper   # signatures falsifiées, tout est rejeté
 ```
 
-Options du simulateur : `--hours`, `--seed`, `--anomaly-hour`, `--no-anomaly`, `--host`, `--dry-run`, `--tamper`. Le serveur vérifie la signature HMAC-SHA256 de chaque paquet (secret `GRPC_HMAC_SECRET`), valide le nœud et la métrique, puis enregistre les mesures par lots.
-
-Après une modification de `protos/tunisovereign.proto`, régénérer les stubs et corriger l'import dans le second fichier :
+Dans un autre terminal, lancer le simulateur :
 
 ```powershell
-python -m grpc_tools.protoc -I protos --python_out=grpc_service --grpc_python_out=grpc_service protos/tunisovereign.proto
-# dans tunisovereign_pb2_grpc.py : remplacer "import tunisovereign_pb2" par "from . import tunisovereign_pb2"
+python simulator/tunisian_simulator.py
 ```
 
-## Docker
+Pour tester le rejet de paquets dont la signature est incorrecte :
 
 ```powershell
-copy .env.example .env
-docker compose up -d --build grpc                  # db, migrate (migrations + seed_demo), serveur gRPC
-docker compose --profile sim run --rm simulator    # envoie les mesures simulées
-docker compose logs grpc
-docker compose down
+python simulator/tunisian_simulator.py --tamper
 ```
 
-Points d'attention :
-- Le service `migrate` relance `seed_demo` à chaque démarrage, ce qui efface les mesures des 3 parcelles.
-- Le port 5432 de la base est publié sur la machine. En cas de conflit avec un PostgreSQL local, créer un `docker-compose.override.yml` personnel (ignoré par Git) pour changer le port.
+Le simulateur propose également des options de configuration, notamment :
 
-## Tests
+- `--hours`
+- `--seed`
+- `--anomaly-hour`
+- `--no-anomaly`
+- `--host`
+- `--dry-run`
+- `--tamper`
+
+Le serveur gRPC vérifie notamment la signature HMAC, les informations du nœud, le type de mesure et la protection contre le rejeu. Les mesures sont enregistrées par lots.
+
+## 11. Tests
+
+Depuis le dossier `backend` :
 
 ```powershell
-cd backend
-python manage.py test                         # toute la suite
+python manage.py test
+```
+
+Pour exécuter les tests gRPC :
+
+```powershell
 python manage.py test tunisovereign_core.tests_grpc -v 2
 ```
 
-Couverture : contraintes et index des modèles, REST (200, 201, 400, 403, 404), droits par rôle, GraphQL (authentification, droits, nombre de requêtes SQL constant), gRPC (signature, nœud inconnu, métrique invalide, anomalie, horodatage sans fuseau).
+Les rapports des semaines précédentes documentent les résultats suivants :
 
-## Limites connues
+- Semaine 1 : 52 tests Django réussis.
+- Semaine 2 : 132 tests Django réussis.
+- Semaine 3 : 166 tests Django réussis.
+- Contrat Solidity : 6 tests réussis.
 
-- Le canal gRPC n'est pas chiffré (`insecure_channel`) : TLS ou mTLS en production.
-- Un paquet signé peut être rejoué : il faudrait un nonce ou une fenêtre de validité sur l'horodatage.
-- Le secret HMAC est partagé : un capteur compromis le révèle.
-- L'anomalie gRPC est un simple seuil (humidité sous 35). Elle déclenche un identifiant de thread, mais aucun `AnomalyAndForecastEvent` ni `AgentLoopExecution` n'est encore enregistré. Le ML arrive en semaine 2 et l'agent en semaine 3.
-- `bulk_create` n'envoie pas de signaux Django : le module ML devra être appelé explicitement.
-- `docker compose up` complet (Redis, Anvil, n8n, dashboard) n'est pas encore validé.
+Ces résultats correspondent aux vérifications consignées dans les rapports de semaine. Le nombre de tests doit être actualisé après la dernière exécution complète avant la remise finale.
+
+## 12. Documentation et diagrammes UML
+
+Les diagrammes UML sont disponibles en deux formats :
+
+- PNG haute résolution pour les rapports et présentations.
+- SVG pour une consultation avec zoom.
+
+Fichiers :
+
+- `docs/uml-class.png`
+- `docs/uml-class.svg`
+- `docs/uml-sequence.png`
+- `docs/uml-sequence.svg`
+
+Les sources Mermaid sont également disponibles :
+
+- `docs/uml_class.mmd`
+- `docs/uml_sequence.mmd`
+
+Autres documents techniques :
+
+- `docs/week1_status.md`
+- `docs/week2_status.md`
+- `docs/WEEK3_IMPLEMENTATION.md`
+- `docs/week4_status.md`
+- `docs/comparison_matrices.md`
+- `docs/zk_commitment.md`
+- `docs/n8n_integration.md`
+
+## 13. Sécurité et limites connues
+
+Quelques limites techniques doivent être prises en compte :
+
+- Le canal gRPC utilise actuellement `insecure_channel` : le transport n'est pas chiffré par TLS ou mTLS.
+- La signature HMAC repose sur un secret partagé.
+- Le mécanisme blockchain actuel utilise un hash commitment et non une preuve ZK-SNARK.
+- Les résultats ML du benchmark proviennent de données synthétiques ; une validation sur des données terrain étiquetées reste nécessaire.
+- Les workflows n8n contiennent des nœuds de notification `NoOp` qui peuvent être remplacés par de véritables intégrations de notification.
+- Les comptes et mots de passe de démonstration ne sont pas adaptés à un environnement de production.
+
+Les secrets, clés privées et fichiers `.env` ne doivent jamais être publiés dans le dépôt Git.
+
+## 14. État d'avancement
+
+Le développement a été organisé sur quatre semaines :
+
+| Semaine | Principaux travaux |
+|---|---|
+| Semaine 1 | Modèles Django, authentification, permissions, API REST, GraphQL, gRPC et simulateur |
+| Semaine 2 | Intégration ML, tests de bout en bout, CORS, amélioration de Docker Compose |
+| Semaine 3 | Protection anti-rejeu, persistance des exécutions de l'agent, intégration blockchain et déploiement automatique du contrat |
+| Semaine 4 | Finalisation de l'architecture, documentation, dashboard, workflows, preuves et livrables de présentation |
+
+Les preuves détaillées sont disponibles dans les fichiers de documentation associés. Les éléments de la semaine 4 doivent être confirmés dans le rapport final de livraison.
+
+---
+
+**TuniSovereign-AI — DS2 2026–2027 — ISG Tunis**

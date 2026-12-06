@@ -1,35 +1,74 @@
-sequenceDiagram
+﻿sequenceDiagram
     autonumber
+
     participant SIM as Telemetry Simulator
     participant GRPC as gRPC Server
-    participant DB as Django ORM and Database
+    participant DB as Django ORM / Database
     participant ML as ML Anomaly Engine
     participant AGT as LangGraph Agent
+    participant SK as Agent Skills
     participant MCP as FastMCP Server
-    participant CHAIN as TuniSovereignLedger
+    participant CHAIN as Anvil / TuniSovereignLedger
+    participant LLM as LLM Provider
+    participant N8N as n8n Webhooks
 
     SIM->>GRPC: StreamTelemetry(node, metric, value, timestamp)
-    GRPC->>DB: create TelemetryReading (protocol gRPC)
-    GRPC->>ML: score latest readings of the node
-    ML->>DB: read recent readings (indexed by node, metric, timestamp)
+    GRPC->>GRPC: Validate HMAC, timestamp and metric
+    GRPC->>DB: Check replay protection
+    DB-->>GRPC: Existing packet or no duplicate
+    GRPC->>GRPC: Accumulate readings in batch and moisture series
+    GRPC->>DB: bulk_create TelemetryReading (when batch is flushed)
+    GRPC->>ML: analyze_series(moisture values)
+
+    ML->>ML: Rolling Z-score, IsolationForest and thresholds
+    ML->>ML: Forecast 24-hour deficit
+    ML-->>GRPC: Anomaly result and anomaly indices
 
     alt Anomaly detected
-        ML->>DB: create AnomalyAndForecastEvent
-        ML->>AGT: trigger run (ANOMALY_ALERT)
-        AGT->>DB: create AgentLoopExecution linked to the node (empty recommendation, confidence 0)
-        AGT->>MCP: call tool to read quota of the cooperative
-        MCP->>DB: read CooperativeUnit and ResourceNodePlot
-        DB-->>MCP: daily_quota_limit and allocated share
-        MCP-->>AGT: approved units proposal
-        loop Policy self-correction until proposal is within quota
-            AGT->>AGT: check proposal against max quota
+        GRPC->>DB: Create AnomalyAndForecastEvent
+        opt CRITICAL severity
+            DB-->>N8N: Schedule critical_anomaly webhook after commit
         end
-        AGT->>CHAIN: anchor salted commitment (Web3.py)
-        CHAIN-->>AGT: tx_hash and block_number
-        AGT->>DB: create OnChainZKReceipt (one per execution)
-        AGT->>DB: update final_recommendation and confidence_score
-    else Normal reading
-        ML-->>GRPC: no event
+
+        alt MEDIUM or CRITICAL severity
+            GRPC->>AGT: run_agent_for_node (ANOMALY_ALERT)
+            AGT->>DB: open_execution (AgentLoopExecution)
+            AGT->>AGT: Initialize LangGraph with thread_id
+            opt PostgreSQL available
+                AGT->>DB: Setup PostgreSQL checkpoint saver
+            end
+
+            AGT->>SK: Parse Tunisian Darja request
+            SK-->>AGT: Parsed intent
+            AGT->>SK: Analyze telemetry anomaly
+            SK-->>AGT: Anomaly report
+
+            AGT->>MCP: calculate_sovereign_quota_allocation
+            MCP-->>AGT: Recommended units and maximum quota
+
+            alt No quota policy for governorate
+                AGT->>AGT: Set NO_POLICY status
+            else Quota policy available
+                loop While proposal exceeds quota and corrections remain
+                    AGT->>AGT: Validate quota policy
+                    AGT->>MCP: Recalculate corrected allocation
+                    MCP-->>AGT: Revised allocation
+                end
+                AGT->>CHAIN: Anchor salted commitment via Web3.py
+                CHAIN-->>AGT: Commitment hash, transaction hash and block
+            end
+
+            AGT->>LLM: Generate final explanation
+            LLM-->>AGT: Explanation and provider
+            AGT->>DB: close_execution and save final result
+
+            opt ZK receipt was created
+                AGT->>DB: Save OnChainZKReceipt
+                DB-->>N8N: Schedule anchored_receipt webhook after commit
+            end
+        end
+    else No anomaly
+        GRPC->>GRPC: No anomaly event or agent execution
     end
 
-    GRPC-->>SIM: acknowledgement
+    GRPC-->>SIM: Stream acknowledgement
