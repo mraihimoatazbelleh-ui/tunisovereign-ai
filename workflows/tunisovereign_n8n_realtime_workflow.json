@@ -1,0 +1,423 @@
+{
+  "name": "TuniSovereign - Realtime Alerts and Darja Intake",
+  "nodes": [
+    {
+      "id": "c7f49843-9d6b-570f-95f6-1b933335aa83",
+      "name": "Note_Sortant",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -140
+      ],
+      "parameters": {
+        "width": 760,
+        "height": 130,
+        "content": "## Flux A : alertes sortantes (Django vers n8n)\nDjango envoie un POST sur ce webhook quand une anomalie CRITICAL est creee (event = critical_anomaly) et quand un recu ZK est ancre (event = anchored_receipt). Remplacer les noeuds NoOp finaux par Telegram, WhatsApp ou Email."
+      }
+    },
+    {
+      "id": "2fbc3af2-37c0-50a1-88b9-b50a7d066fbf",
+      "name": "Django_Events_Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        60
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "tunisovereign-events",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "webhookId": "e4a79d6b-0e2c-552b-ab3e-8ec97c898066"
+    },
+    {
+      "id": "cda1dece-91ba-553a-b418-d5c0f58f7359",
+      "name": "Is_Critical_Anomaly",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        240,
+        60
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "54fcbe7b-4a33-5fc4-9157-43c9976fa1db",
+              "leftValue": "={{ $json.body.event }}",
+              "rightValue": "critical_anomaly",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "16340ef0-4853-524f-833f-d6dee9496a5b",
+      "name": "Format_Operator_Alert",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        480,
+        -20
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1a58d95-76cc-5985-9bf8-6636c84ff2c4",
+              "name": "message",
+              "value": "={{ 'Tanbih: anomalie CRITICAL fi ' + $json.body.data.node_code + ' (' + $json.body.data.governorate + ') - score ' + $json.body.data.score + ' - deficit 24h ' + $json.body.data.forecasted_deficit_24h }}",
+              "type": "string"
+            },
+            {
+              "id": "180f33ee-b01f-5526-82db-57a8023be2b6",
+              "name": "severity",
+              "value": "={{ $json.body.data.severity }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "9e11be19-1084-5c48-b240-00bea66107ce",
+      "name": "Notify_Operator",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        720,
+        -20
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "89f2733e-1d94-5d07-b3c2-7c50c55bf084",
+      "name": "Is_Anchored_Receipt",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        480,
+        160
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "bb314085-6800-5d68-a856-3c3671bcf7ba",
+              "leftValue": "={{ $json.body.event }}",
+              "rightValue": "anchored_receipt",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "3d7fc341-8aa6-518e-8d99-30db5cfad574",
+      "name": "Format_Auditor_Receipt",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        720,
+        120
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1a58d95-76cc-5985-9bf8-6636c84ff2c4",
+              "name": "message",
+              "value": "={{ 'Recu ZK ancre : ' + $json.body.data.governorate + ' - ' + $json.body.data.approved_units + '/' + $json.body.data.max_quota + ' unites - tx ' + $json.body.data.tx_hash + ' - ' + $json.body.data.network + ($json.body.data.simulated ? ' (simule)' : '') }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "faba46c6-abab-5d86-8d9a-9788fa9dcdc1",
+      "name": "Notify_Auditor",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        960,
+        120
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "f7493bc7-72ee-5cdd-bea5-048900032271",
+      "name": "Note_Entrant",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        360
+      ],
+      "parameters": {
+        "width": 980,
+        "height": 150,
+        "content": "## Flux B : message Darja entrant (n8n vers Django)\nPOST sur /webhook/darja-in avec {\"text\": \"...\", \"node_code\": \"...\"} (moisture_pct, temp_c et flow_l_min optionnels). Le noeud Config contient l'adresse de Django et le compte de service : a modifier apres l'import (valeurs de demonstration de seed_demo). Depuis Docker, Django sur la machine hote = host.docker.internal."
+      }
+    },
+    {
+      "id": "64e5ee96-df39-5222-869e-65d2e2e1fe21",
+      "name": "Darja_Message_Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        560
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "darja-in",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "webhookId": "ba61a183-6376-5823-a736-af9556956f8b"
+    },
+    {
+      "id": "1f77aaa9-8df9-5ac1-996e-e61d0ceaa414",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        560
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "995f2143-f1d4-565c-8415-0fcfd0a7aab2",
+              "name": "base_url",
+              "value": "http://host.docker.internal:8000",
+              "type": "string"
+            },
+            {
+              "id": "16961f40-d99b-5dc8-8931-3c1cf3001083",
+              "name": "username",
+              "value": "agent_mcp",
+              "type": "string"
+            },
+            {
+              "id": "2f57a0bd-e2dc-5f2d-bf0a-31413b041cc3",
+              "name": "password",
+              "value": "demo1234",
+              "type": "string"
+            },
+            {
+              "id": "55475a81-2ef5-572f-af56-4bc76d817295",
+              "name": "text",
+              "value": "={{ $json.body.text }}",
+              "type": "string"
+            },
+            {
+              "id": "bdd1489f-74ae-5a11-bdbc-3ded05ed78af",
+              "name": "node_code",
+              "value": "={{ $json.body.node_code || 'KAS-SBEITLA-PLOT-04' }}",
+              "type": "string"
+            },
+            {
+              "id": "da00d41b-1c5d-5160-8422-3f35baf3ca7b",
+              "name": "moisture_pct",
+              "value": "={{ $json.body.moisture_pct ?? 28.4 }}",
+              "type": "number"
+            },
+            {
+              "id": "14de0542-769d-55c2-8d5c-3b0206daaeef",
+              "name": "temp_c",
+              "value": "={{ $json.body.temp_c ?? 37.2 }}",
+              "type": "number"
+            },
+            {
+              "id": "171dd621-5c06-5ee5-9f57-64b5e64ef253",
+              "name": "flow_l_min",
+              "value": "={{ $json.body.flow_l_min ?? 182 }}",
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "c974dd47-f5f6-54bc-8946-759df0b39f4e",
+      "name": "Django_Login",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        560
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.base_url + '/api/auth/login/' }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({username: $json.username, password: $json.password}) }}",
+        "options": {
+          "timeout": 10000
+        }
+      }
+    },
+    {
+      "id": "fa19eee9-22e1-5daf-a4f2-3787fc9377ea",
+      "name": "Django_Darja_Intent",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        560
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').item.json.base_url + '/api/v1/darja-intent/' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $json.access }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({darja_input: $('Config').item.json.text, node_code: $('Config').item.json.node_code, moisture_pct: $('Config').item.json.moisture_pct, temp_c: $('Config').item.json.temp_c, flow_l_min: $('Config').item.json.flow_l_min, thread_id: 'n8n-' + Date.now()}) }}",
+        "options": {
+          "timeout": 120000
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Django_Events_Webhook": {
+      "main": [
+        [
+          {
+            "node": "Is_Critical_Anomaly",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is_Critical_Anomaly": {
+      "main": [
+        [
+          {
+            "node": "Format_Operator_Alert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Is_Anchored_Receipt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format_Operator_Alert": {
+      "main": [
+        [
+          {
+            "node": "Notify_Operator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is_Anchored_Receipt": {
+      "main": [
+        [
+          {
+            "node": "Format_Auditor_Receipt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format_Auditor_Receipt": {
+      "main": [
+        [
+          {
+            "node": "Notify_Auditor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Darja_Message_Webhook": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Django_Login",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Django_Login": {
+      "main": [
+        [
+          {
+            "node": "Django_Darja_Intent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": []
+}
