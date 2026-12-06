@@ -29,7 +29,11 @@ DEBUG = os.environ.get("DEBUG", "True") == "True"
 # (l'agent regle via contracts/web3_zk_client.py, qui exige ce secret).
 if DEBUG:
     os.environ.setdefault("ZK_COMMITMENT_SECRET", "dev-only-zk-commitment-secret")
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = [
+    "localhost",
+    "127.0.0.1",
+    "host.docker.internal",
+]
 
 
 # Application definition
