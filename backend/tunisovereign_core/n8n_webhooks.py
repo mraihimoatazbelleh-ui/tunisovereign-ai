@@ -4,6 +4,13 @@
 - Un echec de n8n n'interrompt JAMAIS l'ingestion : l'envoi part dans un thread, avec un
   delai court, et toute erreur est seulement journalisee.
 - N8N_WEBHOOK_SECRET (optionnel) est envoye dans l'en-tete X-Tunisovereign-Secret.
+
+
+Contributeurs du projet :
+- Mraihi Moataz Belleh
+- Zouaghi Nour El Houda
+- Bouali Oussema
+- Labidi Oumaima
 """
 import json
 import logging

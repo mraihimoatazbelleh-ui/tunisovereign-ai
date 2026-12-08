@@ -1,0 +1,48 @@
+﻿flowchart TB
+    T["Benchmark de détection des anomalies"]
+
+    T --> D["Dataset synthétique"]
+    D --> D1["6 nœuds"]
+    D1 --> D2["72 mesures horaires par nœud"]
+    D2 --> D3["432 observations"]
+    D3 --> D4["Anomalies injectées : chutes brutales d'humidité"]
+
+    D4 --> Z["Z-score"]
+    D4 --> I["Isolation Forest brut"]
+    D4 --> F["Isolation Forest filtré"]
+    D4 --> C["Combinaison"]
+
+    subgraph RESULTS["Résultats du benchmark"]
+        direction TB
+        Z --> Z1["TP 12 | FP 2 | FN 12"]
+        Z1 --> Z2["Précision 0,857"]
+        Z2 --> Z3["Rappel 0,500"]
+        Z3 --> Z4["F1-score 0,632"]
+
+        I --> I1["TP 21 | FP 3 | FN 3"]
+        I1 --> I2["Précision 0,875"]
+        I2 --> I3["Rappel 0,875"]
+        I3 --> I4["F1-score 0,875"]
+
+        F --> F1["TP 15 | FP 0 | FN 9"]
+        F1 --> F2["Précision 1,000"]
+        F2 --> F3["Rappel 0,625"]
+        F3 --> F4["F1-score 0,769"]
+
+        C --> C1["TP 15 | FP 2 | FN 9"]
+        C1 --> C2["Précision 0,882"]
+        C2 --> C3["Rappel 0,625"]
+        C3 --> C4["F1-score 0,732"]
+    end
+
+    Z4 --> B["Meilleur F1-score : Isolation Forest brut"]
+    I4 --> B
+    F4 --> B
+    C4 --> B
+
+    B --> L["Limite : benchmark synthétique à valider sur des données réelles"]
+
+    style T fill:#17365D,color:#FFFFFF,stroke:#17365D
+    style I fill:#E2F0D9,color:#385723,stroke:#70AD47
+    style B fill:#D9EAD3,color:#274E13,stroke:#70AD47
+    style L fill:#FCE4D6,color:#843C0C,stroke:#ED7D31

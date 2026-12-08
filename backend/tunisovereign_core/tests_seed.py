@@ -1,3 +1,12 @@
+"""Documentation du module TuniSovereign-AI.
+
+Contributeurs du projet :
+- Mraihi Moataz Belleh
+- Zouaghi Nour El Houda
+- Bouali Oussema
+- Labidi Oumaima
+"""
+
 from django.core.management import call_command
 from django.test import TestCase
 from django.utils import timezone

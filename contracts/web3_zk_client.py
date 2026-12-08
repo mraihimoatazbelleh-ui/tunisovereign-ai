@@ -2,6 +2,13 @@
 """
 Web3.py + HMAC-based commitment client.
 TuniSovereignLedger — Anvil live transactions and offline fallback.
+
+
+Contributeurs du projet :
+- Mraihi Moataz Belleh
+- Zouaghi Nour El Houda
+- Bouali Oussema
+- Labidi Oumaima
 """
 
 import hashlib

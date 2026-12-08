@@ -2,6 +2,13 @@
 
 Format commun (dict) : is_anomaly, severity, score, method,
 forecasted_deficit_24h.
+
+
+Contributeurs du projet :
+- Mraihi Moataz Belleh
+- Zouaghi Nour El Houda
+- Bouali Oussema
+- Labidi Oumaima
 """
 from .constants import MOISTURE_THRESHOLD_PCT, ZSCORE_THRESHOLD
 from .forecast import forecast_deficit_24h

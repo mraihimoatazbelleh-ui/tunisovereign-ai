@@ -3,7 +3,14 @@
 # NO CHECKED-IN PROTOBUF GENCODE
 # source: tunisovereign.proto
 # Protobuf Python Version: 7.35.1
-"""Generated protocol buffer code."""
+"""Generated protocol buffer code.
+
+Contributeurs du projet :
+- Mraihi Moataz Belleh
+- Zouaghi Nour El Houda
+- Bouali Oussema
+- Labidi Oumaima
+"""
 from google.protobuf import descriptor as _descriptor
 from google.protobuf import descriptor_pool as _descriptor_pool
 from google.protobuf import runtime_version as _runtime_version

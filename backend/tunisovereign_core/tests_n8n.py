@@ -1,4 +1,11 @@
-"""Tests des webhooks n8n : envoi sortant, declenchement, entree Darja et fichier du workflow."""
+"""Tests des webhooks n8n : envoi sortant, declenchement, entree Darja et fichier du workflow.
+
+Contributeurs du projet :
+- Mraihi Moataz Belleh
+- Zouaghi Nour El Houda
+- Bouali Oussema
+- Labidi Oumaima
+"""
 import json
 import os
 import sys

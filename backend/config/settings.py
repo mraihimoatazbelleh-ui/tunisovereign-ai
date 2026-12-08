@@ -8,6 +8,13 @@ https://docs.djangoproject.com/en/6.1/topics/settings/
 
 For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.1/ref/settings/
+
+
+Contributeurs du projet :
+- Mraihi Moataz Belleh
+- Zouaghi Nour El Houda
+- Bouali Oussema
+- Labidi Oumaima
 """
 import os
 import sys
@@ -33,6 +40,7 @@ ALLOWED_HOSTS = [
     "localhost",
     "127.0.0.1",
     "host.docker.internal",
+    "backend",
 ]
 
 

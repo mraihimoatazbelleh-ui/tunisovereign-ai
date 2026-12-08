@@ -2,6 +2,13 @@
 
 Fichier de la personne C : api_client.py (personne B) n'est pas modifie.
 Aucune dependance a Streamlit, pour pouvoir etre teste seul.
+
+
+Contributeurs du projet :
+- Mraihi Moataz Belleh
+- Zouaghi Nour El Houda
+- Bouali Oussema
+- Labidi Oumaima
 """
 import json
 import os

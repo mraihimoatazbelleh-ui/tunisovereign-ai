@@ -1,4 +1,13 @@
 
+"""Documentation du module TuniSovereign-AI.
+
+Contributeurs du projet :
+- Mraihi Moataz Belleh
+- Zouaghi Nour El Houda
+- Bouali Oussema
+- Labidi Oumaima
+"""
+
 import os
 import sys
 
@@ -14,7 +23,7 @@ if ROOT_DIR not in sys.path:
 
 from dashboard.api_client import (
     APIError,
-    create_agent_run,
+    send_darja_to_n8n,
     get_collection,
 )
 
@@ -127,12 +136,15 @@ if submitted:
 
     with st.spinner("Exécution du Sovereign Agent Loop..."):
         try:
-            result = create_agent_run(payload)
+            result = send_darja_to_n8n(payload)
+
+            if isinstance(result, dict) and isinstance(result.get("body"), dict):
+                result = result["body"]
+
             st.session_state["last_agent_run"] = result
+            st.success("Exécution terminée via n8n Flow B.")
 
-            st.success("Exécution terminée.")
-
-            status_value = result.get("agent_status", "UNKNOWN")
+            status_value = result.get("status", result.get("agent_status", "UNKNOWN"))
             st.metric("Statut de l'agent", status_value)
 
             explanation = result.get("final_explanation", "")
@@ -140,14 +152,21 @@ if submitted:
                 st.subheader("Explication finale")
                 st.write(explanation)
 
-            if result.get("tx_hash"):
-                st.subheader("Preuve ZK")
-                st.code(result["tx_hash"])
+            receipt = result.get("zk_receipt") or {}
+            tx_hash = receipt.get("tx_hash") or result.get("tx_hash")
+
+            if tx_hash:
+                st.subheader("Reçu blockchain")
+                st.code(tx_hash)
+
+            commitment = receipt.get("zk_commitment_hash")
+            if commitment:
+                st.caption("Commitment hash")
+                st.code(commitment)
 
             st.info(
-                "Consultez la page Agent Trace Inspector "
-                "pour examiner les détails de cette exécution."
+                "Consultez Agent Trace Inspector pour examiner "
+                "les détails de cette exécution."
             )
-
         except APIError as exc:
             st.error(f"Erreur API : {exc}")

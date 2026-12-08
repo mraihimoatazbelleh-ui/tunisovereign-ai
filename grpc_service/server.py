@@ -1,4 +1,11 @@
-"""Serveur gRPC TuniSovereign (proto3). Lancement : python grpc_service/server.py"""
+"""Serveur gRPC TuniSovereign (proto3). Lancement : python grpc_service/server.py
+
+Contributeurs du projet :
+- Mraihi Moataz Belleh
+- Zouaghi Nour El Houda
+- Bouali Oussema
+- Labidi Oumaima
+"""
 import os
 import sys
 import time

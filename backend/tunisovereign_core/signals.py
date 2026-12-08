@@ -1,4 +1,11 @@
-"""Declenche les webhooks n8n quand une anomalie CRITICAL ou un recu ancre est cree."""
+"""Declenche les webhooks n8n quand une anomalie CRITICAL ou un recu ancre est cree.
+
+Contributeurs du projet :
+- Mraihi Moataz Belleh
+- Zouaghi Nour El Houda
+- Bouali Oussema
+- Labidi Oumaima
+"""
 import logging
 
 from django.db import transaction

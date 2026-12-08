@@ -1,4 +1,11 @@
-"""IsolationForest sur (humidite, temperature, debit). Sans Django."""
+"""IsolationForest sur (humidite, temperature, debit). Sans Django.
+
+Contributeurs du projet :
+- Mraihi Moataz Belleh
+- Zouaghi Nour El Houda
+- Bouali Oussema
+- Labidi Oumaima
+"""
 import random
 from functools import lru_cache
 

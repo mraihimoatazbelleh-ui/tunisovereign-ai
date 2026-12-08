@@ -1,0 +1,64 @@
+﻿flowchart TB
+    T["Comparaison des approches d'agents IA"]
+
+    T --> A
+    T --> B
+    T --> C
+    T --> D
+    T --> E
+
+    subgraph PIPELINE["A - Pipeline séquentiel de skills"]
+        direction TB
+        A["Skills exécutées dans un ordre fixe"]
+        A --> A1["Simple et reproductible"]
+        A1 --> A2["Contrôle limité des branches"]
+        A2 --> A3["Adaptabilité limitée"]
+    end
+
+    subgraph LANGGRAPH["B - LangGraph : approche implémentée"]
+        direction TB
+        B["Graphe d'états et de nœuds"]
+        B --> B1["Transitions explicites"]
+        B1 --> B2["Gestion des conditions et erreurs"]
+        B2 --> B3["Traçabilité du parcours"]
+        B3 --> B4["Correction et réévaluation possibles"]
+    end
+
+    subgraph REACT["C - Agent ReAct avec LLM"]
+        direction TB
+        C["Raisonnement et appels d'outils"]
+        C --> C1["Décisions dynamiques"]
+        C1 --> C2["Grande flexibilité"]
+        C2 --> C3["Résultats moins prévisibles"]
+        C3 --> C4["Coût et latence variables"]
+    end
+
+    subgraph N8N["D - Workflow n8n"]
+        direction TB
+        D["Orchestration visuelle de workflows"]
+        D --> D1["Intégration de services"]
+        D1 --> D2["Déclencheurs et automatisations"]
+        D2 --> D3["Gestion visuelle des étapes"]
+        D3 --> D4["Logique métier complexe moins centralisée"]
+    end
+
+    subgraph RULES["E - Système de règles uniquement"]
+        direction TB
+        E["Conditions IF / ELSE prédéfinies"]
+        E --> E1["Rapide et déterministe"]
+        E1 --> E2["Facile à tester"]
+        E2 --> E3["Peu flexible face aux cas nouveaux"]
+    end
+
+    A3 --> F["Conclusion"]
+    B4 --> F
+    C4 --> F
+    D4 --> F
+    E3 --> F
+
+    F --> G["LangGraph est adapté au projet : contrôle, traçabilité et orchestration conditionnelle"]
+
+    style T fill:#17365D,color:#FFFFFF,stroke:#17365D
+    style B fill:#E2F0D9,color:#385723,stroke:#70AD47
+    style F fill:#17365D,color:#FFFFFF,stroke:#17365D
+    style G fill:#D9EAD3,color:#274E13,stroke:#70AD47

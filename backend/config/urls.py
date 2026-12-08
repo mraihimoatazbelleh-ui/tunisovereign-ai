@@ -1,4 +1,13 @@
-﻿from django.contrib import admin
+﻿"""Documentation du module TuniSovereign-AI.
+
+Contributeurs du projet :
+- Mraihi Moataz Belleh
+- Zouaghi Nour El Houda
+- Bouali Oussema
+- Labidi Oumaima
+"""
+
+from django.contrib import admin
 from django.urls import path, include
 from rest_framework_simplejwt.views import TokenRefreshView
 from tunisovereign_core.api_rest import RegisterView, SovereignTokenObtainPairView

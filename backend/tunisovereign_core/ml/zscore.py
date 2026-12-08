@@ -1,4 +1,11 @@
-"""Detecteur z-score glissant. Python pur, sans Django."""
+"""Detecteur z-score glissant. Python pur, sans Django.
+
+Contributeurs du projet :
+- Mraihi Moataz Belleh
+- Zouaghi Nour El Houda
+- Bouali Oussema
+- Labidi Oumaima
+"""
 from statistics import mean, pstdev
 
 from .constants import ZSCORE_MIN_POINTS, ZSCORE_THRESHOLD, ZSCORE_WINDOW

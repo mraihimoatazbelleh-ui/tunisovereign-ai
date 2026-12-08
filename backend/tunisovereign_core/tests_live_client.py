@@ -1,4 +1,11 @@
-"""Tests du client SSE du dashboard (analyse du flux et marqueurs), sans reseau."""
+"""Tests du client SSE du dashboard (analyse du flux et marqueurs), sans reseau.
+
+Contributeurs du projet :
+- Mraihi Moataz Belleh
+- Zouaghi Nour El Houda
+- Bouali Oussema
+- Labidi Oumaima
+"""
 import sys
 from pathlib import Path
 from unittest.mock import MagicMock, patch

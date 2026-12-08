@@ -1,4 +1,13 @@
 
+"""Documentation du module TuniSovereign-AI.
+
+Contributeurs du projet :
+- Mraihi Moataz Belleh
+- Zouaghi Nour El Houda
+- Bouali Oussema
+- Labidi Oumaima
+"""
+
 import os
 from urllib.parse import urljoin
 
@@ -201,3 +210,33 @@ def get_agent_run(execution_id):
 def get_agent_runs():
     """Récupère l'historique complet des exécutions de l'agent."""
     return get_collection("agent-runs", fetch_all=True)
+
+def send_darja_to_n8n(payload):
+    """Envoie une demande Darja à n8n Flow B et récupère le résultat."""
+    webhook_url = os.getenv("N8N_DARJA_WEBHOOK_URL", "").strip()
+
+    if not webhook_url:
+        raise APIError("URL du webhook Darja n8n non configurée.")
+
+    try:
+        response = requests.post(
+            webhook_url,
+            json={
+                "text": payload["darja_input"],
+                "node_code": payload["node_code"],
+                "moisture_pct": payload["moisture_pct"],
+                "temp_c": payload["temp_c"],
+                "flow_l_min": payload["flow_l_min"],
+            },
+            timeout=130,
+        )
+        response.raise_for_status()
+        return response.json()
+
+    except requests.HTTPError as exc:
+        detail = exc.response.text[:500] if exc.response is not None else str(exc)
+        raise APIError(f"Erreur n8n HTTP : {detail}") from exc
+    except requests.RequestException as exc:
+        raise APIError(f"Impossible de contacter n8n : {exc}") from exc
+    except ValueError as exc:
+        raise APIError("n8n a retourné une réponse JSON invalide.") from exc

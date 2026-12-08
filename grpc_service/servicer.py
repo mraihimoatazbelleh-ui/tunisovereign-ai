@@ -1,5 +1,12 @@
 """Logique d'ingestion gRPC : vérification HMAC, validation, écriture en base,
-puis détection d'anomalies par le moteur ML (un événement par nœud)."""
+puis détection d'anomalies par le moteur ML (un événement par nœud).
+
+Contributeurs du projet :
+- Mraihi Moataz Belleh
+- Zouaghi Nour El Houda
+- Bouali Oussema
+- Labidi Oumaima
+"""
 import hashlib
 import hmac
 import logging

@@ -1,4 +1,11 @@
-"""Verifie les tools, resources et prompts du serveur MCP."""
+"""Verifie les tools, resources et prompts du serveur MCP.
+
+Contributeurs du projet :
+- Mraihi Moataz Belleh
+- Zouaghi Nour El Houda
+- Bouali Oussema
+- Labidi Oumaima
+"""
 
 import asyncio
 import sys

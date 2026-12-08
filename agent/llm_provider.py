@@ -4,6 +4,13 @@
 Groq is preferred when GROQ_API_KEY is configured.
 Ollama is used when its URL is configured.
 A deterministic fallback is always available.
+
+
+Contributeurs du projet :
+- Mraihi Moataz Belleh
+- Zouaghi Nour El Houda
+- Bouali Oussema
+- Labidi Oumaima
 """
 import json
 import os

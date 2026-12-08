@@ -1,0 +1,49 @@
+﻿flowchart TB
+    T["Comparaison des protocoles de communication"]
+
+    T --> R
+    T --> G
+    T --> P
+
+    subgraph REST["REST - Django REST Framework"]
+        direction TB
+        R["API /api/v1/"]
+        R --> R1["Transport : HTTP / JSON"]
+        R1 --> R2["Contrat : routes et serializers"]
+        R2 --> R3["Réponse définie par le serveur"]
+        R3 --> R4["JWT et permissions par rôle"]
+        R4 --> R5["Pagination et filtres"]
+        R5 --> R6["Usage : API admin, intégrations et webhook Darja"]
+    end
+
+    subgraph GRAPHQL["GraphQL - Strawberry"]
+        direction TB
+        G["Endpoint /graphql/"]
+        G --> G1["Transport : HTTP / JSON"]
+        G1 --> G2["Contrat : schéma typé"]
+        G2 --> G3["Le client choisit les champs"]
+        G3 --> G4["JWT et contrôle des accès"]
+        G4 --> G5["DataLoader réduit les requêtes N+1"]
+        G5 --> G6["Usage : vue complète du dashboard"]
+    end
+
+    subgraph GRPC["gRPC - Protocol Buffers"]
+        direction TB
+        P["Service gRPC - port 50051"]
+        P --> P1["Transport : HTTP/2"]
+        P1 --> P2["Messages binaires Protobuf"]
+        P2 --> P3["Contrat défini dans un fichier .proto"]
+        P3 --> P4["Flux continu de télémétrie"]
+        P4 --> P5["Signature HMAC-SHA256 des paquets"]
+        P5 --> P6["Usage : ingestion des mesures des capteurs"]
+    end
+
+    R6 --> C["Conclusion : chaque protocole répond à un besoin différent"]
+    G6 --> C
+    P6 --> C
+
+    style T fill:#17365D,color:#FFFFFF,stroke:#17365D
+    style R fill:#DCE6F1,color:#17365D,stroke:#4472C4
+    style G fill:#E2F0D9,color:#385723,stroke:#70AD47
+    style P fill:#FCE4D6,color:#843C0C,stroke:#ED7D31
+    style C fill:#17365D,color:#FFFFFF,stroke:#17365D

@@ -12,6 +12,13 @@
 
 Signature et cles de sortie identiques a l'ancienne fonction sequentielle,
 plus `status` (OK, CORRECTED, NO_POLICY) et `correction_iterations`.
+
+
+Contributeurs du projet :
+- Mraihi Moataz Belleh
+- Zouaghi Nour El Houda
+- Bouali Oussema
+- Labidi Oumaima
 """
 import math
 import os

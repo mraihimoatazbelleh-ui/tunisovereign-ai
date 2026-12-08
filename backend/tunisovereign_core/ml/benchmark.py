@@ -6,6 +6,13 @@ Lancer depuis backend/ :
 Jeu de donnees synthetique (graine fixe) : plusieurs noeuds, humidite
 horaire avec cycle diurne + bruit (comme le simulateur gRPC, qui n'envoie
 que l'humidite), fuites injectees ET etiquetees. Sans Django.
+
+
+Contributeurs du projet :
+- Mraihi Moataz Belleh
+- Zouaghi Nour El Houda
+- Bouali Oussema
+- Labidi Oumaima
 """
 import math
 import random

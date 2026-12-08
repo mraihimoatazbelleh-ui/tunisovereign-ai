@@ -3,6 +3,13 @@
 Lancement : python mcp_server/tunisovereign_mcp.py
 Les politiques de quota sont lues dans la base (CooperativeUnit) et le seuil
 d'humidite vient de ml/constants.py : plus aucune valeur codee en dur ici.
+
+
+Contributeurs du projet :
+- Mraihi Moataz Belleh
+- Zouaghi Nour El Houda
+- Bouali Oussema
+- Labidi Oumaima
 """
 import math
 import os

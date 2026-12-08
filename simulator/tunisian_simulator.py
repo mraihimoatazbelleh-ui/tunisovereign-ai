@@ -1,4 +1,11 @@
-"""Simulateur de télémétrie tunisienne : génère des mesures diurnes signées et les envoie par gRPC."""
+"""Simulateur de télémétrie tunisienne : génère des mesures diurnes signées et les envoie par gRPC.
+
+Contributeurs du projet :
+- Mraihi Moataz Belleh
+- Zouaghi Nour El Houda
+- Bouali Oussema
+- Labidi Oumaima
+"""
 import argparse
 import hashlib
 import hmac

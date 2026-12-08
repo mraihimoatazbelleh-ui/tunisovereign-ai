@@ -1,4 +1,11 @@
-"""Tests du flux temps reel SSE (nouvelles anomalies et executions d'agent)."""
+"""Tests du flux temps reel SSE (nouvelles anomalies et executions d'agent).
+
+Contributeurs du projet :
+- Mraihi Moataz Belleh
+- Zouaghi Nour El Houda
+- Bouali Oussema
+- Labidi Oumaima
+"""
 import json
 import time
 

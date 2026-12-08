@@ -1,4 +1,11 @@
-"""Tests du verificateur on-chain, avec une fausse blockchain (aucun Anvil requis)."""
+"""Tests du verificateur on-chain, avec une fausse blockchain (aucun Anvil requis).
+
+Contributeurs du projet :
+- Mraihi Moataz Belleh
+- Zouaghi Nour El Houda
+- Bouali Oussema
+- Labidi Oumaima
+"""
 import os
 import sys
 from pathlib import Path

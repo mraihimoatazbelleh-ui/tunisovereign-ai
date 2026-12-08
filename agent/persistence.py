@@ -4,6 +4,13 @@
   Sans PostgreSQL (SQLite) ou sans le paquet, on renvoie None et l'agent tourne sans reprise.
 - open_execution() / close_execution() : journal dans AgentLoopExecution (et le recu
   dans OnChainZKReceipt), lisible ensuite en REST et en GraphQL.
+
+
+Contributeurs du projet :
+- Mraihi Moataz Belleh
+- Zouaghi Nour El Houda
+- Bouali Oussema
+- Labidi Oumaima
 """
 import logging
 from contextlib import contextmanager

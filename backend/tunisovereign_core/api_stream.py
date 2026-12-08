@@ -12,6 +12,13 @@ Parametres (tous optionnels) :
 
 Evenements : hello (ids courants), anomaly, agent_run. Les lignes ": ping" gardent la
 connexion vivante.
+
+
+Contributeurs du projet :
+- Mraihi Moataz Belleh
+- Zouaghi Nour El Houda
+- Bouali Oussema
+- Labidi Oumaima
 """
 import json
 import time

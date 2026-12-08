@@ -1,5 +1,12 @@
 """Tests de bout en bout des semaines 2 et 3 :
-simulateur -> gRPC -> moteur ML -> base -> REST, GraphQL, outil MCP, agent."""
+simulateur -> gRPC -> moteur ML -> base -> REST, GraphQL, outil MCP, agent.
+
+Contributeurs du projet :
+- Mraihi Moataz Belleh
+- Zouaghi Nour El Houda
+- Bouali Oussema
+- Labidi Oumaima
+"""
 import sys
 from datetime import datetime
 from pathlib import Path

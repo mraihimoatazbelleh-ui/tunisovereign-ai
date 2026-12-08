@@ -1,4 +1,11 @@
-"""Prevision du deficit d'humidite a 24 h par tendance lineaire. Sans Django."""
+"""Prevision du deficit d'humidite a 24 h par tendance lineaire. Sans Django.
+
+Contributeurs du projet :
+- Mraihi Moataz Belleh
+- Zouaghi Nour El Houda
+- Bouali Oussema
+- Labidi Oumaima
+"""
 from .constants import FORECAST_HORIZON_H, MOISTURE_THRESHOLD_PCT
 
 

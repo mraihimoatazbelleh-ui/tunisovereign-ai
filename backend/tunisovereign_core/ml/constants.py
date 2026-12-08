@@ -1,4 +1,11 @@
-"""Constantes partagees du moteur ML. Aucune dependance a Django."""
+"""Constantes partagees du moteur ML. Aucune dependance a Django.
+
+Contributeurs du projet :
+- Mraihi Moataz Belleh
+- Zouaghi Nour El Houda
+- Bouali Oussema
+- Labidi Oumaima
+"""
 
 # Seuil d'humidite du sol (%) en dessous duquel une mesure est consideree critique
 MOISTURE_THRESHOLD_PCT = 35.0

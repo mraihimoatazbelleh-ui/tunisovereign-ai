@@ -2,6 +2,13 @@
 
 Relit le reglement dans le contrat TuniSovereignLedger (mapping public `settlements`)
 avec Web3.py et le compare au recu enregistre en base. N'envoie AUCUNE transaction.
+
+
+Contributeurs du projet :
+- Mraihi Moataz Belleh
+- Zouaghi Nour El Houda
+- Bouali Oussema
+- Labidi Oumaima
 """
 import os
 from pathlib import Path

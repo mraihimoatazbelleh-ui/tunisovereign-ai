@@ -1,4 +1,11 @@
-"""Tests de l'agent LangGraph : chaque chemin du graphe + persistance."""
+"""Tests de l'agent LangGraph : chaque chemin du graphe + persistance.
+
+Contributeurs du projet :
+- Mraihi Moataz Belleh
+- Zouaghi Nour El Houda
+- Bouali Oussema
+- Labidi Oumaima
+"""
 import sys
 import uuid
 from pathlib import Path
